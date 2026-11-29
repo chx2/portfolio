@@ -5,11 +5,14 @@
 :root {
   --color-surface: #f0f4f8;
   --color-card:    #ffffff;
+  --color-tooltip: #ffffff;
+  --ease-smooth:   cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark {
   --color-surface: #0d0f14;
   --color-card:    #131720;
+  --color-tooltip: #030712;
 }
 
 @layer base {
@@ -27,6 +30,36 @@
   ::selection {
     background-color: rgba(0, 245, 255, 0.2);
     color: #00f5ff;
+  }
+}
+
+/* ── Theme switch ───────────────────────────────────────── */
+/* The whole page cross-fades as one snapshot, so per-element color
+   transitions must not run underneath it at their own speeds. */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.3s;
+  animation-timing-function: ease;
+}
+
+/* ── Reduced motion ─────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
   }
 }
 

@@ -3,6 +3,9 @@ name: Deploy to Cloudflare Pages
 on:
   push:
     branches: [master]
+  # Rebuild daily so changes to pinned GitHub projects show up without a push
+  schedule:
+    - cron: '0 9 * * *'
 
 jobs:
   deploy:
@@ -22,6 +25,9 @@ jobs:
 
       - name: Build
         run: npm run build
+        env:
+          # Read at build time only, to look up pinned GitHub projects
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium

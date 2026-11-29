@@ -93,7 +93,7 @@ onUnmounted(() => timeouts.forEach(clearTimeout))
     ref="overlayRef"
     role="region"
     aria-label="Portfolio loading"
-    class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-surface px-6 gap-4"
+    class="intro-stack fixed inset-0 z-50 grid place-items-center bg-surface px-6"
   >
     <!-- Chat input (typing phase) -->
     <Transition name="slide-up">
@@ -182,10 +182,14 @@ onUnmounted(() => timeouts.forEach(clearTimeout))
 </style>
 
 <style scoped>
+/* Both phases share one grid cell, so one leaving never shifts the other */
+.intro-stack > * {
+  grid-area: 1 / 1;
+}
 
 /* Input slides up when processing begins */
 .slide-up-leave-active {
-  transition: opacity 0.3s ease, transform 0.3s ease;
+  transition: opacity 0.3s var(--ease-smooth), transform 0.3s var(--ease-smooth);
 }
 .slide-up-leave-to {
   opacity: 0;
@@ -194,14 +198,14 @@ onUnmounted(() => timeouts.forEach(clearTimeout))
 
 /* Processing bubble rises in, then fades up on done */
 .bubble-in-enter-active {
-  transition: opacity 0.35s ease, transform 0.35s ease;
+  transition: opacity 0.5s var(--ease-smooth) 0.1s, transform 0.5s var(--ease-smooth) 0.1s;
 }
 .bubble-in-enter-from {
   opacity: 0;
   transform: translateY(8px);
 }
 .bubble-in-leave-active {
-  transition: opacity 0.3s ease, transform 0.3s ease;
+  transition: opacity 0.3s var(--ease-smooth), transform 0.3s var(--ease-smooth);
 }
 .bubble-in-leave-to {
   opacity: 0;

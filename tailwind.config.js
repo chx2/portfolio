@@ -8,6 +8,7 @@ export default {
         primary: '#00f5ff',
         surface: 'var(--color-surface)',
         card: 'var(--color-card)',
+        tooltip: 'var(--color-tooltip)',
       },
       fontFamily: {
         mono: ['ui-monospace', 'Cascadia Code', 'Consolas', 'monospace'],

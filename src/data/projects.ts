@@ -4,6 +4,8 @@ export interface Project {
   tech: string[]
   liveUrl?: string
   repoUrl?: string
+  /** Pinned on the GitHub profile; set by the build, not by hand */
+  isPinned?: boolean
 }
 
 export const projects: Project[] = [

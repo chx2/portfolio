@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { Plugin } from 'vite'
 import { experience } from '../src/data/experience.ts'
-import { projects } from '../src/data/projects.ts'
+import { projects, type Project } from '../src/data/projects.ts'
+import { mergePinned, PINNED_LABEL } from '../src/data/allProjects.ts'
 import { skills } from '../src/data/skills.ts'
 import { about } from '../src/data/about.ts'
 import { contact } from '../src/data/contact.ts'
@@ -21,7 +22,7 @@ function extractCssVar(css: string, blockPattern: string, varName: string): stri
   return varMatch?.[1].trim()
 }
 
-function generateStaticHtml(): string {
+function generateStaticHtml(pinned: Project[]): string {
   const aboutParagraphs = about
     .split('\n\n')
     .map(p => `      <p>${esc(p.trim())}</p>`)
@@ -39,7 +40,7 @@ function generateStaticHtml(): string {
     )
     .join('\n\n')
 
-  const projectsHtml = projects
+  const projectsHtml = mergePinned(projects, pinned)
     .map(p => {
       const links = [
         p.liveUrl ? `<a href="${esc(p.liveUrl)}" target="_blank" rel="noopener noreferrer">Live site</a>` : null,
@@ -49,9 +50,12 @@ function generateStaticHtml(): string {
         .join(', ')
       return [
         `      <h3>${esc(p.title)}</h3>`,
-        `      <p>${esc(p.description)}</p>`,
+        p.isPinned ? `      <p><em>${esc(PINNED_LABEL)}</em></p>` : null,
+        p.description ? `      <p>${esc(p.description)}</p>` : null,
         `      <p>${esc(p.tech.join(', '))}${links ? ` — ${links}` : ''}</p>`,
-      ].join('\n')
+      ]
+        .filter(Boolean)
+        .join('\n')
     })
     .join('\n\n')
 
@@ -90,7 +94,7 @@ ${skillsHtml}
     `
 }
 
-export function staticContentPlugin(): Plugin {
+export function staticContentPlugin(pinned: Project[] = []): Plugin {
   let root = process.cwd()
 
   return {
@@ -104,7 +108,7 @@ export function staticContentPlugin(): Plugin {
       const darkBg = extractCssVar(css, '\\.dark', '--color-surface') ?? '#0d0f14'
 
       return {
-        html: html.replace('<!-- STATIC_CONTENT -->', generateStaticHtml()),
+        html: html.replace('<!-- STATIC_CONTENT -->', () => generateStaticHtml(pinned)),
         tags: [
           {
             tag: 'style',

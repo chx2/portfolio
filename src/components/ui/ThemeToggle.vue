@@ -8,7 +8,7 @@ const { isDark, toggle } = useTheme()
   <div class="relative group/ttip">
     <button
       @click="toggle"
-      class="p-1.5 rounded-lg transition-all duration-200 hover:bg-white/5 active:scale-90 cursor-pointer"
+      class="p-1.5 rounded-lg transition duration-200 hover:bg-white/5 active:scale-90 cursor-pointer"
       :aria-label="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
     >
       <Transition name="icon-swap" mode="out-in">
@@ -40,9 +40,9 @@ const { isDark, toggle } = useTheme()
         </svg>
       </Transition>
     </button>
-    <span class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 opacity-0 group-hover/ttip:opacity-100 transition-opacity duration-150 delay-0 group-hover/ttip:delay-300 whitespace-nowrap text-[11px] font-mono text-gray-400 bg-gray-950 border border-white/10 rounded px-2 py-1 shadow-lg z-10">
+    <span class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 opacity-0 group-hover/ttip:opacity-100 transition-opacity duration-150 delay-0 group-hover/ttip:delay-300 whitespace-nowrap text-[11px] font-mono text-gray-400 bg-tooltip border border-white/10 rounded px-2 py-1 shadow-lg z-10">
       {{ isDark ? 'Light mode' : 'Dark mode' }}
-      <span class="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-[4px] border-l-transparent border-r-[4px] border-r-transparent border-t-[4px] border-t-gray-950"></span>
+      <span class="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-[4px] border-l-transparent border-r-[4px] border-r-transparent border-t-[4px] border-t-tooltip"></span>
     </span>
   </div>
 </template>

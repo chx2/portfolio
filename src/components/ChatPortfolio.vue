@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, nextTick, onMounted, onUnmounted, computed } from 'vue'
-import { projects, type Project } from '@/data/projects'
+import { ref, nextTick, onMounted, onUnmounted } from 'vue'
+import type { Project } from '@/data/projects'
+import { allProjects, PINNED_LABEL } from '@/data/allProjects'
 import { experience, type Experience } from '@/data/experience'
 import { skills, type SkillGroup } from '@/data/skills'
 import { about } from '@/data/about'
@@ -12,7 +13,7 @@ const props = defineProps<{ query: string }>()
 function skillTagDelay(groups: SkillGroup[], gi: number, ti: number): number {
   let count = 0
   for (let g = 0; g < gi; g++) count += groups[g].items.length
-  return (count + ti) * 55 + gi * 20
+  return (count + ti) * 25 + gi * 20
 }
 
 interface TextMessage {
@@ -55,66 +56,65 @@ const usedOptions = ref(new Set<string>(['whoami']))
 const sectionMessageIds = ref<Partial<Record<Option, number>>>({})
 
 const eyeEl = ref<SVGElement | null>(null)
-const mouseX = ref(0)
-const mouseY = ref(0)
+const pupilOffset = ref({ x: 0, y: 0 })
+let mouseX = 0
+let mouseY = 0
+let pupilFrame = 0
 
-const pupilOffset = computed(() => {
+function getPupilOffset() {
   if (!eyeEl.value) return { x: 0, y: 0 }
   const rect = eyeEl.value.getBoundingClientRect()
   const cx = rect.left + rect.width / 2
   const cy = rect.top + rect.height / 2
-  const dx = mouseX.value - cx
-  const dy = mouseY.value - cy
+  const dx = mouseX - cx
+  const dy = mouseY - cy
   const dist = Math.sqrt(dx * dx + dy * dy)
   if (dist === 0) return { x: 0, y: 0 }
   const factor = Math.min(dist / 80, 1)
   return { x: (dx / dist) * 1.3 * factor, y: (dy / dist) * 1.3 * factor }
-})
+}
 
 function onMouseMove(e: MouseEvent) {
-  mouseX.value = e.clientX
-  mouseY.value = e.clientY
-}
-
-onUnmounted(() => window.removeEventListener('mousemove', onMouseMove))
-
-
-function pickerBeforeEnter(el: Element) {
-  const h = el as HTMLElement
-  h.style.height = '0'
-  h.style.opacity = '0'
-  h.style.overflow = 'hidden'
-}
-
-function pickerEnter(el: Element, done: () => void) {
-  const h = el as HTMLElement
-  const height = h.scrollHeight
-  requestAnimationFrame(() => {
-    h.style.transition = 'height 0.32s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.26s ease'
-    h.style.height = height + 'px'
-    h.style.opacity = '1'
-    h.addEventListener('transitionend', done, { once: true })
+  mouseX = e.clientX
+  mouseY = e.clientY
+  // Measure at most once per frame, however fast mouse events arrive
+  if (pupilFrame) return
+  pupilFrame = requestAnimationFrame(() => {
+    pupilFrame = 0
+    pupilOffset.value = getPupilOffset()
   })
 }
 
-function pickerAfterEnter(el: Element) {
-  const h = el as HTMLElement
-  h.style.height = ''
-  h.style.overflow = ''
-  h.style.transition = ''
-  h.style.opacity = ''
+// Keeps the latest message in view, frame by frame, while the opening picker
+// shrinks the conversation.
+let pinToBottom = false
+let resizeObserver: ResizeObserver | undefined
+
+onUnmounted(() => {
+  window.removeEventListener('mousemove', onMouseMove)
+  cancelAnimationFrame(pupilFrame)
+  resizeObserver?.disconnect()
+})
+
+function onPickerOpened() {
+  pinToBottom = false
+  scrollBottom()
 }
 
-function pickerLeave(el: Element, done: () => void) {
-  const h = el as HTMLElement
-  h.style.height = h.scrollHeight + 'px'
-  h.style.overflow = 'hidden'
-  requestAnimationFrame(() => {
-    h.style.transition = 'height 0.24s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease'
-    h.style.height = '0'
-    h.style.opacity = '0'
-    h.addEventListener('transitionend', done, { once: true })
-  })
+// The typing indicator fades out in place, out of flow, so the reply can take
+// its spot without the conversation collapsing and growing again.
+const typingEl = ref<HTMLElement | null>(null)
+let typingTop = 0
+
+function onTypingLeave(el: Element) {
+  (el as HTMLElement).style.top = `${typingTop}px`
+}
+
+function showReply(message: Message) {
+  typingTop = typingEl.value?.offsetTop ?? 0
+  isResponding.value = false
+  messages.value.push(message)
+  scrollBottom()
 }
 
 async function scrollBottom() {
@@ -125,42 +125,43 @@ async function scrollBottom() {
 onMounted(() => {
   window.addEventListener('mousemove', onMouseMove)
 
+  if (messagesEl.value && 'ResizeObserver' in window) {
+    resizeObserver = new ResizeObserver(() => {
+      const el = messagesEl.value
+      if (el && pinToBottom) el.scrollTop = el.scrollHeight
+    })
+    resizeObserver.observe(messagesEl.value)
+  }
+
   const notFoundPath = window.location.pathname !== '/' ? window.location.pathname : null
 
   messages.value.push({ id: 0, role: 'user', type: 'text', content: props.query })
   scrollBottom()
   setTimeout(() => {
-    isResponding.value = false
-    setTimeout(() => {
-      messages.value.push({ id: 1, role: 'assistant', type: 'text', content: about })
-      sectionMessageIds.value['whoami'] = 1
-      scrollBottom()
+    sectionMessageIds.value['whoami'] = 1
+    showReply({ id: 1, role: 'assistant', type: 'text', content: about })
 
-      if (notFoundPath) {
+    if (notFoundPath) {
+      setTimeout(() => {
+        isResponding.value = true
+        scrollBottom()
         setTimeout(() => {
-          isResponding.value = true
-          scrollBottom()
-          setTimeout(() => {
-            isResponding.value = false
-            setTimeout(() => {
-              messages.value.push({
-                id: 2,
-                role: 'assistant',
-                type: 'text',
-                content: `One more thing — it looks like you followed a link to \`${notFoundPath}\`. That page no longer exists here, but you're in the right place.`,
-              })
-              scrollBottom()
-            }, 200)
-          }, 700)
-        }, 800)
-      }
-    }, 200)
-  }, 900)
+          showReply({
+            id: 2,
+            role: 'assistant',
+            type: 'text',
+            content: `One more thing — it looks like you followed a link to \`${notFoundPath}\`. That page no longer exists here, but you're in the right place.`,
+          })
+        }, 900)
+      }, 800)
+    }
+  }, 1100)
 })
 
 function togglePicker() {
   isPickerOpen.value = !isPickerOpen.value
-  if (isPickerOpen.value) scrollBottom()
+  const el = messagesEl.value
+  pinToBottom = isPickerOpen.value && !!el && el.scrollHeight - el.scrollTop - el.clientHeight < 80
 }
 
 function scrollToSection(opt: Option) {
@@ -178,6 +179,7 @@ function scrollToSection(opt: Option) {
 
 function handleOption(opt: Option) {
   isPickerOpen.value = false
+  pinToBottom = false
 
   if (usedOptions.value.has(opt)) {
     scrollToSection(opt)
@@ -199,24 +201,20 @@ function handleOption(opt: Option) {
   scrollBottom()
 
   setTimeout(() => {
-    isResponding.value = false
-    setTimeout(() => {
-      const id = Date.now() + 1
-      sectionMessageIds.value[opt] = id
-      if (opt === 'projects') {
-        messages.value.push({ id, role: 'assistant', type: 'projects', items: projects })
-      } else if (opt === 'experience') {
-        messages.value.push({ id, role: 'assistant', type: 'experience', items: experience })
-      } else if (opt === 'skills') {
-        messages.value.push({ id, role: 'assistant', type: 'skills', items: skills })
-      } else if (opt === 'contact') {
-        messages.value.push({ id, role: 'assistant', type: 'contact' })
-      } else {
-        messages.value.push({ id, role: 'assistant', type: 'text', content: about })
-      }
-      scrollBottom()
-    }, 200)
-  }, 500)
+    const id = Date.now() + 1
+    sectionMessageIds.value[opt] = id
+    if (opt === 'projects') {
+      showReply({ id, role: 'assistant', type: 'projects', items: allProjects })
+    } else if (opt === 'experience') {
+      showReply({ id, role: 'assistant', type: 'experience', items: experience })
+    } else if (opt === 'skills') {
+      showReply({ id, role: 'assistant', type: 'skills', items: skills })
+    } else if (opt === 'contact') {
+      showReply({ id, role: 'assistant', type: 'contact' })
+    } else {
+      showReply({ id, role: 'assistant', type: 'text', content: about })
+    }
+  }, 700)
 }
 </script>
 
@@ -226,7 +224,7 @@ function handleOption(opt: Option) {
 
     <!-- Scrollable messages -->
     <div ref="messagesEl" role="log" aria-label="Conversation" aria-live="polite" class="flex-1 overflow-y-auto px-4 py-6">
-      <div class="max-w-2xl mx-auto space-y-4">
+      <div class="relative max-w-2xl mx-auto">
 
         <!-- Message list -->
         <TransitionGroup name="message" tag="div" class="space-y-4">
@@ -234,7 +232,7 @@ function handleOption(opt: Option) {
             v-for="msg in messages"
             :key="msg.id"
             :id="`msg-${msg.id}`"
-            :class="msg.role === 'user' ? 'flex justify-end' : 'flex justify-start'"
+            :class="[msg.role === 'user' ? 'flex justify-end' : 'flex justify-start', { 'has-cards': msg.type !== 'text' }]"
           >
             <!-- User bubble -->
             <div
@@ -260,12 +258,13 @@ function handleOption(opt: Option) {
                 v-for="(proj, i) in (msg as ProjectsMessage).items"
                 :key="i"
                 class="px-4 py-3.5 rounded-xl bg-card border border-white/5 hover:border-primary/30 transition-colors duration-200"
-                :style="{ animation: 'card-in 0.35s ease both', animationDelay: `${i * 120}ms` }"
+                :style="{ animation: 'card-in 0.5s var(--ease-smooth) backwards', animationDelay: `${i * 80}ms` }"
               >
                 <div class="flex items-start justify-between gap-4">
                   <div class="flex-1 min-w-0">
-                    <h3 class="text-sm font-mono text-gray-100 font-medium">{{ proj.title }}</h3>
-                    <p class="text-xs text-gray-500 mt-1 leading-relaxed">{{ proj.description }}</p>
+                    <h3 class="text-sm font-mono text-gray-100 font-medium break-words">{{ proj.title }}</h3>
+                    <p v-if="proj.isPinned" class="text-[11px] font-mono text-primary/70 mt-0.5">{{ PINNED_LABEL }}</p>
+                    <p v-if="proj.description" class="text-xs text-gray-500 mt-1 leading-relaxed">{{ proj.description }}</p>
                     <ul class="flex flex-wrap gap-1.5 mt-2.5 list-none" aria-label="Technologies used">
                       <li
                         v-for="t in proj.tech"
@@ -309,7 +308,7 @@ function handleOption(opt: Option) {
                 v-for="(exp, i) in (msg as ExperienceMessage).items"
                 :key="i"
                 class="px-4 py-3.5 rounded-xl bg-card border border-white/5 hover:border-primary/30 transition-colors duration-200"
-                :style="{ animation: 'card-in 0.35s ease both', animationDelay: `${i * 120}ms` }"
+                :style="{ animation: 'card-in 0.5s var(--ease-smooth) backwards', animationDelay: `${i * 80}ms` }"
               >
                 <div class="flex items-start justify-between gap-4 mb-2.5">
                   <div class="min-w-0">
@@ -339,7 +338,7 @@ function handleOption(opt: Option) {
                   v-for="(group, gi) in (msg as SkillsMessage).items"
                   :key="group.category"
                   class="flex flex-col sm:flex-row sm:items-start sm:gap-4 gap-1.5"
-                  :style="{ animation: 'card-in 0.3s ease both', animationDelay: `${gi * 80}ms` }"
+                  :style="{ animation: 'card-in 0.5s var(--ease-smooth) backwards', animationDelay: `${gi * 80}ms` }"
                 >
                   <span class="text-[11px] font-mono text-gray-600 sm:w-20 sm:shrink-0 sm:pt-0.5" :aria-label="group.category">{{ group.category }}</span>
                   <ul class="flex flex-wrap gap-1.5 list-none min-w-0" :aria-label="`${group.category} skills`">
@@ -347,7 +346,7 @@ function handleOption(opt: Option) {
                       v-for="(item, ti) in group.items"
                       :key="item"
                       class="text-[11px] font-mono px-2 py-0.5 rounded bg-primary/10 text-primary/70 border border-primary/20"
-                      :style="{ animation: 'tag-pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both', animationDelay: `${skillTagDelay((msg as SkillsMessage).items, gi, ti)}ms` }"
+                      :style="{ animation: 'tag-pop 0.4s var(--ease-smooth) backwards', animationDelay: `${skillTagDelay((msg as SkillsMessage).items, gi, ti)}ms` }"
                     >
                       {{ item }}
                     </li>
@@ -359,7 +358,7 @@ function handleOption(opt: Option) {
             <!-- Assistant: contact -->
             <div v-else-if="msg.type === 'contact'" class="w-full max-w-[85%]">
               <h2 class="text-[11px] font-mono text-gray-600 tracking-widest uppercase px-1 mb-2.5">Contact</h2>
-              <div class="rounded-xl bg-card border border-white/5 overflow-hidden" style="animation: card-in 0.35s ease both">
+              <div class="rounded-xl bg-card border border-white/5 overflow-hidden" style="animation: card-in 0.5s var(--ease-smooth) backwards">
                 <a
                   :href="'mailto:' + contact.email"
                   :aria-label="'Send email to ' + contact.email"
@@ -409,8 +408,8 @@ function handleOption(opt: Option) {
         </TransitionGroup>
 
         <!-- Responding typing indicator -->
-        <Transition name="bubble">
-          <div v-if="isResponding" role="status" aria-label="Assistant is typing" class="flex items-center gap-3 w-fit px-4 py-3 rounded-xl bg-card border border-white/5">
+        <Transition name="bubble" @before-leave="onTypingLeave">
+          <div v-if="isResponding" ref="typingEl" role="status" aria-label="Assistant is typing" class="mt-4 flex items-center gap-3 w-fit px-4 py-3 rounded-xl bg-card border border-white/5">
             <span
               v-for="n in 3"
               :key="n"
@@ -457,7 +456,7 @@ function handleOption(opt: Option) {
                     stroke-linejoin="round"
                   />
                   <circle cx="8" cy="8" r="2.5" stroke="currentColor" stroke-width="1" />
-                  <circle :cx="8 + pupilOffset.x" :cy="8 + pupilOffset.y" r="1.2" fill="currentColor" />
+                  <circle class="pupil" cx="8" cy="8" r="1.2" fill="currentColor" :style="{ transform: `translate(${pupilOffset.x}px, ${pupilOffset.y}px)` }" />
                 </svg>
               </span>
               <span class="flex-1 min-w-0 truncate font-mono text-sm text-gray-500 group-hover:text-gray-400 transition-colors">
@@ -478,30 +477,26 @@ function handleOption(opt: Option) {
               <div class="relative group/rtip">
                 <a
                   href="/?plain"
-                  class="p-1.5 rounded-lg transition-all duration-200 hover:bg-white/5 active:scale-90 cursor-pointer flex"
+                  class="p-1.5 rounded-lg transition duration-200 hover:bg-white/5 active:scale-90 cursor-pointer flex"
                   aria-label="View plain HTML version"
                 >
                   <svg class="w-4 h-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                   </svg>
                 </a>
-                <span class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 opacity-0 group-hover/rtip:opacity-100 transition-opacity duration-150 delay-0 group-hover/rtip:delay-300 whitespace-nowrap text-[11px] font-mono text-gray-400 bg-gray-950 border border-white/10 rounded px-2 py-1 shadow-lg z-10">
+                <span class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 opacity-0 group-hover/rtip:opacity-100 transition-opacity duration-150 delay-0 group-hover/rtip:delay-300 whitespace-nowrap text-[11px] font-mono text-gray-400 bg-tooltip border border-white/10 rounded px-2 py-1 shadow-lg z-10">
                   Reader view
-                  <span class="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-[4px] border-l-transparent border-r-[4px] border-r-transparent border-t-[4px] border-t-gray-950"></span>
+                  <span class="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-[4px] border-l-transparent border-r-[4px] border-r-transparent border-t-[4px] border-t-tooltip"></span>
                 </span>
               </div>
             </div>
           </div>
 
           <!-- Expandable options -->
-          <Transition
-            :css="false"
-            @before-enter="pickerBeforeEnter"
-            @enter="pickerEnter"
-            @after-enter="pickerAfterEnter"
-            @leave="pickerLeave"
-          >
-            <div v-if="isPickerOpen" id="option-picker" class="border-t border-white/5 overflow-hidden rounded-b-xl">
+          <Transition name="picker" @after-enter="onPickerOpened">
+            <div v-show="isPickerOpen" id="option-picker" class="picker">
+              <div class="min-h-0 overflow-hidden rounded-b-xl">
+              <div class="border-t border-white/5">
 
               <!-- Who are you? -->
               <button
@@ -593,6 +588,8 @@ function handleOption(opt: Option) {
                 </svg>
               </button>
 
+              </div>
+              </div>
             </div>
           </Transition>
 
@@ -605,9 +602,8 @@ function handleOption(opt: Option) {
 
 <style>
 @keyframes dotWave {
-  0%, 100% { transform: translateY(0px); }
-  30% { transform: translateY(-7px); }
-  60% { transform: translateY(2px); }
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-5px); }
 }
 
 @keyframes card-in {
@@ -616,7 +612,7 @@ function handleOption(opt: Option) {
 }
 
 @keyframes tag-pop {
-  from { opacity: 0; transform: scale(0.6); }
+  from { opacity: 0; transform: scale(0.9); }
   to   { opacity: 1; transform: scale(1); }
 }
 </style>
@@ -626,26 +622,55 @@ function handleOption(opt: Option) {
   display: inline-flex;
 }
 
+.pupil {
+  transition: transform 0.15s ease-out;
+}
+
+/* Animating the grid row gives a true auto-height transition that can be
+   reversed midway */
+.picker {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.picker-enter-active {
+  transition: grid-template-rows 0.36s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.36s ease;
+}
+.picker-leave-active {
+  transition: grid-template-rows 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease;
+}
+.picker-enter-from,
+.picker-leave-to {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
 .bubble-enter-active {
-  transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1), transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.4s var(--ease-smooth), transform 0.4s var(--ease-smooth);
 }
 .bubble-enter-from {
   opacity: 0;
-  transform: translateY(8px) scale(0.97);
+  transform: translateY(8px);
 }
 .bubble-leave-active {
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  position: absolute;
+  left: 0;
+  margin: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
 }
 .bubble-leave-to {
   opacity: 0;
-  transform: translateY(-3px) scale(0.97);
 }
 
 .message-enter-active {
-  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.5s var(--ease-smooth), transform 0.5s var(--ease-smooth);
 }
 .message-enter-from {
   opacity: 0;
-  transform: translateY(12px) scale(0.98);
+  transform: translateY(12px);
+}
+/* Cards slide in individually, so their wrapper only fades */
+.has-cards.message-enter-from {
+  transform: none;
 }
 </style>

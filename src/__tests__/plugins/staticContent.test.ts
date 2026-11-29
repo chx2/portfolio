@@ -79,6 +79,15 @@ describe('staticContentPlugin', () => {
       expect(html).toContain(projects[0].title)
     })
 
+    it('labels pinned GitHub projects', () => {
+      const plugin = staticContentPlugin([
+        { title: 'my-pin', description: '', tech: ['Python'], repoUrl: 'https://github.com/me/my-pin', isPinned: true },
+      ])
+      const { html } = (plugin.transformIndexHtml as (html: string) => TransformResult)(SAMPLE_HTML)
+      expect(html).toMatch(/<h3>my-pin<\/h3>\s*<p><em>Current GitHub project<\/em><\/p>\s*<p>Python/)
+      expect(runTransform().html).not.toContain('Current GitHub project')
+    })
+
     it('includes the first skill category', () => {
       const { html } = runTransform()
       expect(html).toContain(skills[0].category)
