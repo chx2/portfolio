@@ -11,7 +11,7 @@ export default {
         tooltip: 'var(--color-tooltip)',
       },
       fontFamily: {
-        mono: ['ui-monospace', 'Cascadia Code', 'Consolas', 'monospace'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'Cascadia Code', 'Consolas', 'monospace'],
       },
       animation: {
         'pulse-slow': 'pulse 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',

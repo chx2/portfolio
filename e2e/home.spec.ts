@@ -1,12 +1,12 @@
 import { test, expect, type Page } from '@playwright/test'
 
-async function waitForChatReady(page: Page) {
-  await expect(page.getByRole('region', { name: 'Portfolio loading' })).not.toBeVisible({
-    timeout: 20000,
-  })
-  await expect(page.getByRole('log', { name: 'Conversation' })).toContainText("Hello, I'm Chris", {
-    timeout: 5000,
-  })
+const conversation = (page: Page) => page.getByRole('log', { name: 'Conversation' })
+const chatInput = (page: Page) => page.getByRole('region', { name: 'Chat input' })
+
+/** Waits for the boot sequence to finish answering its own first question */
+async function waitForReady(page: Page) {
+  await expect(conversation(page)).toContainText('contacting me below', { timeout: 30000 })
+  await expect(chatInput(page).getByRole('button', { name: 'Run', exact: true })).toBeVisible()
 }
 
 test.describe('Portfolio home page', () => {
@@ -15,46 +15,57 @@ test.describe('Portfolio home page', () => {
     await expect(page).toHaveTitle(/Chris Hackett/)
   })
 
-  test('shows the loading intro overlay on initial visit', async ({ page }) => {
+  test('boots by typing the launch command', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByRole('region', { name: 'Portfolio loading' })).toBeVisible()
+    await expect(conversation(page)).toContainText('npx chrish.me', { timeout: 5000 })
+    await expect(conversation(page).getByRole('img', { name: 'Chris' })).toBeVisible({ timeout: 5000 })
   })
 
-  test('loading overlay disappears after animation completes', async ({ page }) => {
+  test('answers its own first question after booting', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByRole('region', { name: 'Portfolio loading' })).not.toBeVisible({
-      timeout: 20000,
-    })
+    await waitForReady(page)
+    await expect(conversation(page)).toContainText("Hello, I'm Chris")
+    await expect(chatInput(page)).toBeVisible()
   })
 
-  test('initial chat messages and chatbar are shown after intro completes', async ({ page }) => {
+  test('a quick command key runs and lists projects', async ({ page }) => {
     await page.goto('/')
-    await waitForChatReady(page)
+    await waitForReady(page)
 
-    const conversation = page.getByRole('log', { name: 'Conversation' })
-    await expect(conversation).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Chat input' })).toBeVisible()
+    await chatInput(page).getByRole('button', { name: '/projects', exact: true }).click()
+
+    await expect(conversation(page)).toContainText('Glob(projects/*)')
+    await expect(conversation(page)).toContainText('Forged In Trivia', { timeout: 10000 })
   })
 
-  test('clicking a chatbar prompt sends a message and shows a response', async ({ page }) => {
+  test('typing a slash opens the command menu', async ({ page }) => {
     await page.goto('/')
-    await waitForChatReady(page)
+    await waitForReady(page)
 
-    await page.getByRole('button', { name: 'Toggle chat options' }).click()
-    await expect(page.locator('#option-picker')).toBeVisible()
+    const input = page.getByRole('combobox')
+    await input.fill('/ex')
+    await expect(page.getByRole('listbox', { name: 'Commands' })).toBeVisible()
+    await expect(page.getByRole('option', { name: /\/experience/ })).toBeVisible()
 
-    await page.getByRole('button', { name: 'What projects have you worked on?' }).click()
+    await input.press('Enter')
+    await expect(conversation(page)).toContainText('IMT Insurance', { timeout: 10000 })
+  })
 
-    const conversation = page.getByRole('log', { name: 'Conversation' })
-    await expect(conversation).toContainText('What projects have you worked on?')
-    await expect(conversation.getByRole('heading', { name: 'Projects' })).toBeVisible({
-      timeout: 5000,
-    })
+  test('a plain-English question gets an answer', async ({ page }) => {
+    await page.goto('/')
+    await waitForReady(page)
+
+    const input = page.getByRole('combobox')
+    await input.fill("what's your stack?")
+    await input.press('Enter')
+
+    await expect(conversation(page)).toContainText('Read(package.json)')
+    await expect(conversation(page)).toContainText('Playwright', { timeout: 10000 })
   })
 
   test('clicking the theme icon switches the page theme', async ({ page }) => {
     await page.goto('/')
-    await waitForChatReady(page)
+    await waitForReady(page)
 
     const html = page.locator('html')
     const wasDark = await html.evaluate((el) => el.classList.contains('dark'))
@@ -71,7 +82,7 @@ test.describe('Portfolio home page', () => {
 
   test('clicking the reader mode link navigates to the plain HTML view', async ({ page }) => {
     await page.goto('/')
-    await waitForChatReady(page)
+    await waitForReady(page)
 
     await page.getByRole('link', { name: 'View plain HTML version' }).click()
 
@@ -79,12 +90,10 @@ test.describe('Portfolio home page', () => {
     await expect(page.locator('html')).toHaveClass(/\bplain\b/)
   })
 
-  test('loading a 404 URL shows an additional chat message', async ({ page }) => {
+  test('loading a 404 URL shows an additional message', async ({ page }) => {
     await page.goto('/does-not-exist')
-    await waitForChatReady(page)
+    await waitForReady(page)
 
-    await expect(
-      page.getByRole('log', { name: 'Conversation' }).getByText('One more thing', { exact: false }),
-    ).toBeVisible({ timeout: 5000 })
+    await expect(conversation(page).getByText('One more thing', { exact: false })).toBeVisible({ timeout: 10000 })
   })
 })
