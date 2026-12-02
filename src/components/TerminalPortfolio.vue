@@ -14,6 +14,8 @@ import ProjectsTable from '@/components/terminal/ProjectsTable.vue'
 import SkillsJson from '@/components/terminal/SkillsJson.vue'
 import VideoMeta from '@/components/terminal/VideoMeta.vue'
 import HelpList from '@/components/terminal/HelpList.vue'
+import HomeIndicator from '@/components/phone/HomeIndicator.vue'
+import { liftStyle, usePhoneLayout, useVisualViewport } from '@/composables/usePhoneLayout'
 
 const props = withDefaults(
   defineProps<{
@@ -45,6 +47,20 @@ const session = useTerminalSession({
 const { blocks, phase, draft, spinner, verb, elapsed } = session
 
 const NEXT_COMMANDS: CommandName[] = ['projects', 'experience', 'contact']
+
+// --- Phone: a full-screen app ---
+
+const phone = usePhoneLayout()
+/** While typing, the keyboard takes half the screen: the quick keys step aside */
+const typing = ref(false)
+const lift = ref(0)
+const viewport = useVisualViewport()
+/** Fit the app to what the keyboard leaves visible (iOS doesn't resize the page) */
+const pageStyle = computed(() => {
+  if (!phone.value) return undefined
+  const fit = viewport.height.value != null ? { top: `${viewport.top.value}px`, height: `${viewport.height.value}px`, bottom: 'auto' } : {}
+  return { ...fit, ...liftStyle(lift.value) }
+})
 
 // --- Scrolling ---
 
@@ -235,11 +251,19 @@ defineExpose({ session })
 </script>
 
 <template>
-  <div class="terminal terminal-page" :class="{ maximized }">
+  <div class="terminal terminal-page" :class="{ maximized, phone, typing }" :style="pageStyle">
     <h1 class="sr-only">Chris Hackett — Portfolio</h1>
 
     <div class="window">
-      <header class="titlebar" @dblclick="onTitlebarDblclick">
+      <header v-if="phone" class="titlebar app-bar">
+        <button type="button" class="back" aria-label="Minimize terminal" @click="emit('minimize')">
+          <svg viewBox="0 0 12 20" aria-hidden="true" focusable="false"><path d="M10 2L2 10l8 8" /></svg>
+          <span>Home</span>
+        </button>
+        <span class="app-title t-strong">Terminal <span class="t-muted">· zsh</span></span>
+        <button type="button" class="quit" aria-label="Close terminal" title="Quit, ending the session" @click="emit('close')">Quit</button>
+      </header>
+      <header v-else class="titlebar" @dblclick="onTitlebarDblclick">
         <span class="lights" role="group" aria-label="Window controls">
           <button type="button" class="light close" aria-label="Close terminal" title="Close" @click="emit('close')">
             <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3.5 3.5l5 5m0-5l-5 5" /></svg>
@@ -349,8 +373,17 @@ defineExpose({ session })
             :aria-activedescendant="activeOption"
             :placeholder="phase === 'booting' ? '' : hint"
             @keydown="onKeydown"
+            @focus="typing = true"
+            @blur="typing = false"
           >
-          <button type="submit" class="run" :class="{ stop: phase === 'running' }" :aria-label="phase === 'running' ? 'Stop' : 'Run'">
+          <!-- Pressing run keeps the prompt focused, so a phone's keyboard stays up and nothing shifts under the tap -->
+          <button
+            type="submit"
+            class="run"
+            :class="{ stop: phase === 'running' }"
+            :aria-label="phase === 'running' ? 'Stop' : 'Run'"
+            @mousedown.prevent
+          >
             <span aria-hidden="true">{{ phase === 'running' ? '■' : '⏎' }}</span>
           </button>
         </form>
@@ -403,6 +436,7 @@ defineExpose({ session })
           </span>
         </span>
       </footer>
+      <HomeIndicator v-if="phone" @lift="lift = $event" @home="emit('minimize')" />
     </div>
 
     <footer class="page-footer t-muted">
@@ -817,6 +851,86 @@ defineExpose({ session })
 .page-links button:focus-visible {
   border-color: var(--term-accent);
   color: var(--term-accent);
+}
+
+/* --- Phone: a full-screen app --- */
+.terminal-page.phone {
+  transition: none;
+}
+.app-bar {
+  gap: 4px;
+  height: calc(48px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 8px 0 4px;
+}
+.app-title {
+  flex: 1;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.back,
+.quit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 80px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.back {
+  color: var(--term-accent);
+}
+.quit {
+  justify-content: flex-end;
+  color: #ff5f57;
+}
+.back svg {
+  width: 10px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.back:active,
+.quit:active {
+  background: var(--term-accent-bg);
+}
+.back:focus-visible,
+.quit:focus-visible {
+  outline: 2px solid var(--term-accent);
+  outline-offset: -2px;
+}
+/* Every quick key on screen at once, two by two */
+.phone .keys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  overflow: visible;
+}
+.phone .key {
+  min-height: 40px;
+}
+.phone .keys-slot {
+  min-height: 0;
+}
+/* The keyboard is up: keep the log and the prompt, drop the keys and status bar */
+.phone.typing .keys-slot,
+.phone.typing .statusbar,
+.phone.typing .home-indicator {
+  display: none;
+}
+.phone .statusbar {
+  padding-bottom: 4px;
 }
 
 /* --- Phone --- */

@@ -7,6 +7,7 @@ import {
   LOCK_AT,
   NO_CHAIN_HINT,
   REFUSAL_LINES,
+  TOUCH_CHAIN_HINT,
   SNARK_GAP_MS,
   SNIDE_LINES,
   STRIKE_LINES,
@@ -14,8 +15,10 @@ import {
 } from '@/data/crispy'
 
 export interface CrispyOptions {
-  /** Whether a strike may chain a ball to the cursor (fine pointer, motion allowed) */
+  /** Whether a strike may chain a ball to the cursor (a pointer or touch screen, motion allowed) */
   allowChain: boolean
+  /** A touch screen: the ball hangs from the last tap and is shaken off */
+  touch?: boolean
   storage?: Pick<Storage, 'getItem' | 'setItem'>
   /** Picks a line from a list; injectable so tests are deterministic */
   pick?: <T>(list: T[]) => T
@@ -92,7 +95,8 @@ export function useCrispy(options: CrispyOptions) {
     // The lock announcement beats "I remember you", which also promises a ball
     const remembers = strikesThisVisit === 1 && strikesBeforeVisit > 0 && !final
     const line = remembers ? rememberedLine(strikes.value) : STRIKE_LINES[Math.min(strikes.value, STRIKE_LINES.length) - 1]
-    say(line, final ? '' : options.allowChain ? CHAIN_HINT : NO_CHAIN_HINT)
+    const chainHint = options.touch ? TOUCH_CHAIN_HINT : CHAIN_HINT
+    say(line, final ? '' : options.allowChain ? chainHint : NO_CHAIN_HINT)
 
     if (final) {
       chainLevel.value = 0

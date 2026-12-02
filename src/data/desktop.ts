@@ -35,6 +35,9 @@ export const DESKTOP_CAPTION = {
   minimized: 'Terminal minimized. Open a file, or bring it back from the dock.',
 } as const
 
+/** On a phone the desktop is a home screen; this sits under its widget */
+export const PHONE_HINT = 'Tip: hold an app to rearrange.'
+
 /** Seconds each contact method stays on screen in say-hello.mp4 */
 export const REEL_SCENE_SECONDS = 3.5
 

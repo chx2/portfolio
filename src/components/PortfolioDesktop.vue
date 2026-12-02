@@ -7,10 +7,13 @@ import CrispyAssistant from '@/components/desktop/CrispyAssistant.vue'
 import BallAndChain from '@/components/desktop/BallAndChain.vue'
 import BannerArt from '@/components/terminal/BannerArt.vue'
 import ThemeToggle from '@/components/ui/ThemeToggle.vue'
+import PhoneHome from '@/components/phone/PhoneHome.vue'
 import { DESKTOP_CAPTION, DESKTOP_FILES, type DesktopFile } from '@/data/desktop'
 import { FULL_NAME_LINES } from '@/data/terminal'
 import { useCrispy } from '@/composables/useCrispy'
 import { useIconDrag } from '@/composables/useIconDrag'
+import { useAppHistory } from '@/composables/useAppHistory'
+import { usePhoneLayout } from '@/composables/usePhoneLayout'
 import type { Vec } from '@/utils/chainPhysics'
 
 defineProps<{
@@ -33,10 +36,17 @@ const terminalOpen = computed(() => windowState.value === 'open')
 
 const openFile = ref<DesktopFile | null>(null)
 const dockTerminal = ref<HTMLButtonElement | null>(null)
+const phoneHome = ref<InstanceType<typeof PhoneHome> | null>(null)
 let returnFocus: HTMLElement | null = null
 
+/** On a phone the desktop is a home screen, and files and the terminal open as full-screen apps */
+const phone = usePhoneLayout()
+
 function focusDock() {
-  void nextTick(() => dockTerminal.value?.focus({ preventScroll: true }))
+  void nextTick(() => {
+    if (phone.value) phoneHome.value?.focusTerminal()
+    else dockTerminal.value?.focus({ preventScroll: true })
+  })
 }
 
 function closeTerminal() {
@@ -85,7 +95,11 @@ function openFromTerminal(name: string) {
 
 function showFile(file: DesktopFile, e: MouseEvent) {
   if (iconDrag.consumeDragClick()) return
-  returnFocus = e.currentTarget as HTMLElement
+  openApp(file, e.currentTarget as HTMLElement)
+}
+
+function openApp(file: DesktopFile, from: HTMLElement) {
+  returnFocus = from
   openFile.value = file
 }
 
@@ -100,11 +114,22 @@ function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && !terminalOpen.value && openFile.value) closeFile()
 }
 
+// The phone's back gesture leaves whichever app is open for the home screen
+useAppHistory(
+  computed(() => phone.value && (terminalOpen.value || !!openFile.value)),
+  () => {
+    if (openFile.value) closeFile()
+    else if (terminalOpen.value) minimizeTerminal()
+  },
+)
+
 // --- Crispy, who guards the files ---
 
 const finePointer = window.matchMedia?.('(pointer: fine)').matches ?? false
+/** Touch screens get the ball too: it hangs from the last touch and is shaken off for real */
+const touch = !finePointer && (window.matchMedia?.('(pointer: coarse)').matches ?? false)
 const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-const crispy = useCrispy({ allowChain: finePointer && !reducedMotion })
+const crispy = useCrispy({ allowChain: (finePointer || touch) && !reducedMotion, touch })
 const { anger, locked: editLocked, visible: crispyVisible, message: crispyMessage, hint: crispyHint, chainLevel, chainId } = crispy
 
 /** Where the pointer is, so a new ball starts under it */
@@ -123,24 +148,38 @@ let clockTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('pointermove', trackPointer, { passive: true })
+  // A tap never moves: the ball should still land where the finger last was
+  window.addEventListener('pointerdown', trackPointer, { passive: true })
   clockTimer = setInterval(() => (clock.value = clockFormat.format(new Date())), 15000)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('pointermove', trackPointer)
+  window.removeEventListener('pointerdown', trackPointer)
   clearInterval(clockTimer)
 })
 
-defineExpose({ windowState, maximized, crispy })
+defineExpose({ windowState, maximized, crispy, phone })
 </script>
 
 <template>
   <div class="desktop terminal">
     <Transition name="desk">
-      <div v-show="!terminalOpen" class="desk" :inert="terminalOpen">
+      <div v-show="!terminalOpen" class="desk" :class="{ phone }" :inert="terminalOpen">
         <h1 class="sr-only">Chris Hackett — Portfolio</h1>
 
+        <PhoneHome
+          v-if="phone"
+          ref="phoneHome"
+          :terminal-state="windowState"
+          :open-name="openFile?.name"
+          :inert="!!openFile"
+          @open="openApp"
+          @open-terminal="openTerminal()"
+        />
+
+        <template v-else>
         <header class="menubar">
           <span class="t-strong brand"><span class="t-accent" aria-hidden="true">◆</span> chrish.me</span>
           <span class="menubar-right">
@@ -175,8 +214,9 @@ defineExpose({ windowState, maximized, crispy })
             </li>
           </ul>
         </nav>
+        </template>
 
-        <Transition name="viewer">
+        <Transition :name="phone ? 'app' : 'viewer'">
           <div v-if="openFile" class="viewer-layer">
             <FileWindow
               :key="openFile.name"
@@ -194,7 +234,7 @@ defineExpose({ windowState, maximized, crispy })
           </div>
         </Transition>
 
-        <nav class="dock" aria-label="Dock">
+        <nav v-if="!phone" class="dock" aria-label="Dock">
           <button
             ref="dockTerminal"
             type="button"
@@ -224,7 +264,7 @@ defineExpose({ windowState, maximized, crispy })
         @dismiss="crispy.dismiss()"
       />
     </Transition>
-    <BallAndChain v-if="chainLevel" :key="chainId" :strike="chainLevel" :start="{ ...pointer }" @broken="crispy.chainBroken()" />
+    <BallAndChain v-if="chainLevel" :key="chainId" :strike="chainLevel" :start="{ ...pointer }" :touch="touch" @broken="crispy.chainBroken()" />
 
     <Transition :name="`win-${motion}`">
       <TerminalPortfolio
@@ -517,6 +557,22 @@ defineExpose({ windowState, maximized, crispy })
 .crispy-leave-to {
   opacity: 0;
   transform: translateY(12px);
+}
+
+/* --- Phone: files open as full-screen apps over the home screen --- */
+.desk.phone .viewer-layer {
+  inset: 0;
+  z-index: 2;
+  align-items: stretch;
+}
+.app-enter-active,
+.app-leave-active {
+  transition: opacity 0.25s ease, transform 0.3s var(--ease-out);
+}
+.app-enter-from,
+.app-leave-to {
+  opacity: 0;
+  transform: scale(0.88);
 }
 
 /* --- Phone --- */

@@ -325,4 +325,34 @@ defineExpose({ elapsedMs, playing, index })
   outline: none;
   color: var(--term-accent);
 }
+
+/* --- Phone: a portrait story that fills the screen, with thumb-sized controls --- */
+@media (max-width: 639px) {
+  .reel {
+    min-height: 100%;
+  }
+  .stage {
+    aspect-ratio: 4 / 5;
+    max-height: calc(100dvh - 260px);
+    border-radius: 14px;
+  }
+  .scene {
+    padding: 0 10%;
+  }
+  .value {
+    font-size: 24px;
+  }
+  .cta {
+    font-size: 14px;
+  }
+  .play {
+    width: 44px;
+    height: 44px;
+  }
+  .chapter {
+    min-height: 44px;
+    padding-top: 20px;
+    font-size: 12px;
+  }
+}
 </style>

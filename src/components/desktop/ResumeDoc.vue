@@ -231,7 +231,8 @@ li::marker {
     font-size: 14px;
   }
   .download {
-    min-height: 36px;
+    min-height: 40px;
+    padding: 0 14px;
   }
 }
 </style>
