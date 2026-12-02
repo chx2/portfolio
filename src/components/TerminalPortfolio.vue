@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useTerminalSession } from '@/composables/useTerminalSession'
 import { useAnchoredScroll } from '@/composables/useAnchoredScroll'
 import { useStatusFavicon } from '@/composables/useStatusFavicon'
-import { COMMANDS, INPUT_HINTS, QUICK_COMMANDS, TIMING, type CommandName } from '@/data/terminal'
+import { COMMANDS, INPUT_HINTS, QUICK_COMMANDS, REVEAL_LENGTH, TIMING, type CommandName } from '@/data/terminal'
 import { QUERIES } from '@/data/chatIntro'
 import ThemeToggle from '@/components/ui/ThemeToggle.vue'
 import WelcomePanel from '@/components/terminal/WelcomePanel.vue'
@@ -12,7 +12,7 @@ import ToolCall from '@/components/terminal/ToolCall.vue'
 import ExperienceLog from '@/components/terminal/ExperienceLog.vue'
 import ProjectsTable from '@/components/terminal/ProjectsTable.vue'
 import SkillsJson from '@/components/terminal/SkillsJson.vue'
-import ContactDiff from '@/components/terminal/ContactDiff.vue'
+import VideoMeta from '@/components/terminal/VideoMeta.vue'
 import HelpList from '@/components/terminal/HelpList.vue'
 
 const props = withDefaults(
@@ -21,9 +21,17 @@ const props = withDefaults(
     bootQuery?: string
     /** Start the boot sequence on mount */
     autoBoot?: boolean
+    /** A command to run as soon as the session starts, skipping the boot's own question */
+    initialCommand?: string
+    /** False while the window is minimized: global shortcuts stand down */
+    active?: boolean
+    /** Fills the viewport instead of floating as a window */
+    maximized?: boolean
   }>(),
-  { bootQuery: undefined, autoBoot: true },
+  { bootQuery: undefined, autoBoot: true, initialCommand: undefined, active: true, maximized: false },
 )
+
+const emit = defineEmits<{ close: []; minimize: []; maximize: []; openFile: [name: string] }>()
 
 const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 const finePointer = window.matchMedia?.('(pointer: fine)').matches ?? false
@@ -160,6 +168,7 @@ function onKeydown(e: KeyboardEvent) {
 
 /** Esc stops from anywhere; `/` jumps to the prompt with a slash typed */
 function onWindowKeydown(e: KeyboardEvent) {
+  if (!props.active) return
   const target = e.target as HTMLElement | null
   const typing = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
   if (typing) return
@@ -187,16 +196,34 @@ function cycleHints(index = 0, length = 0, typing = true) {
   else hintTimer = setTimeout(() => cycleHints(index + 1, 0, true), 300)
 }
 
+// --- Window ---
+
+/** Double-clicking the title bar maximizes, as on a desktop */
+function onTitlebarDblclick(e: MouseEvent) {
+  if ((e.target as HTMLElement | null)?.closest('button')) return
+  emit('maximize')
+}
+
 // --- Status ---
 
 const statusText = computed(() => ({ booting: 'booting', running: 'working', ready: 'ready' })[phase.value])
 useStatusFavicon(computed(() => phase.value !== 'ready'))
+
+// Restoring a minimized window puts the cursor back in the prompt
+watch(
+  () => props.active,
+  active => {
+    if (active && finePointer) nextTick(() => inputEl.value?.focus({ preventScroll: true }))
+  },
+)
 
 onMounted(() => {
   window.addEventListener('keydown', onWindowKeydown)
   if (!reducedMotion) cycleHints()
   if (finePointer) inputEl.value?.focus({ preventScroll: true })
   if (props.autoBoot) void session.boot()
+  // Running a command mid-boot skips straight to the finished boot, then runs it
+  if (props.initialCommand) void session.run(props.initialCommand)
 })
 
 onUnmounted(() => {
@@ -208,12 +235,29 @@ defineExpose({ session })
 </script>
 
 <template>
-  <div class="terminal terminal-page">
+  <div class="terminal terminal-page" :class="{ maximized }">
     <h1 class="sr-only">Chris Hackett — Portfolio</h1>
 
     <div class="window">
-      <header class="titlebar">
-        <span class="lights" aria-hidden="true"><span /><span /><span /></span>
+      <header class="titlebar" @dblclick="onTitlebarDblclick">
+        <span class="lights" role="group" aria-label="Window controls">
+          <button type="button" class="light close" aria-label="Close terminal" title="Close" @click="emit('close')">
+            <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3.5 3.5l5 5m0-5l-5 5" /></svg>
+          </button>
+          <button type="button" class="light minimize" aria-label="Minimize terminal" title="Minimize" @click="emit('minimize')">
+            <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3 6h6" /></svg>
+          </button>
+          <button
+            type="button"
+            class="light maximize"
+            :aria-label="maximized ? 'Restore terminal size' : 'Maximize terminal'"
+            :aria-pressed="maximized"
+            :title="maximized ? 'Restore' : 'Maximize'"
+            @click="emit('maximize')"
+          >
+            <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path :d="maximized ? 'M6 2.5v3.5h3.5M6 9.5V6H2.5' : 'M3.5 6h5M6 3.5v5'" /></svg>
+          </button>
+        </span>
         <span class="title t-muted">chris@portfolio — ~/portfolio — zsh</span>
       </header>
 
@@ -268,7 +312,13 @@ defineExpose({ session })
             <ExperienceLog v-else-if="block.kind === 'experience'" :shown="block.shown" />
             <ProjectsTable v-else-if="block.kind === 'projects'" :shown="block.shown" />
             <SkillsJson v-else-if="block.kind === 'skills'" :shown="block.shown" />
-            <ContactDiff v-else-if="block.kind === 'contact'" :shown="block.shown" />
+            <template v-else-if="block.kind === 'contact'">
+              <VideoMeta :shown="block.shown" />
+              <p v-if="block.shown >= REVEAL_LENGTH.contact" class="media-link t-muted t-fade-up">
+                <span aria-hidden="true">▶</span> play it on your desktop:
+                <button type="button" class="inline-command" @click="emit('openFile', 'say-hello.mp4')">say-hello.mp4</button>
+              </p>
+            </template>
             <HelpList v-else-if="block.kind === 'help'" :shown="block.shown" @run="runCommand" />
           </template>
 
@@ -375,10 +425,11 @@ defineExpose({ session })
   padding: 32px 24px 16px;
   font-size: 14px;
   line-height: 1.6;
-  background-color: var(--term-page);
-  background-image: radial-gradient(var(--term-dots) 1px, transparent 1px);
-  background-size: 24px 24px;
-  animation: term-drift 30s linear infinite;
+  transition: padding 0.35s var(--ease-out);
+}
+.terminal-page.maximized {
+  padding: 0;
+  gap: 0;
 }
 
 .window {
@@ -394,6 +445,15 @@ defineExpose({ session })
   background: var(--term-window);
   overflow: hidden;
   animation: term-window-in 0.7s var(--ease-out) both;
+  transition: max-width 0.35s var(--ease-out), border-radius 0.35s var(--ease-out);
+}
+.maximized .window {
+  max-width: 100%;
+  border-color: transparent;
+  border-radius: 0;
+}
+.maximized .page-footer {
+  display: none;
 }
 
 .titlebar {
@@ -406,15 +466,57 @@ defineExpose({ session })
   border-bottom: 1px solid var(--term-rule);
   background: var(--term-chrome);
 }
+.titlebar {
+  user-select: none;
+}
 .lights {
   display: flex;
-  gap: 8px;
+  margin-left: -4px;
 }
-.lights span {
+/* A 20px hit area around each 12px light */
+.light {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.light svg {
   width: 12px;
   height: 12px;
   border-radius: 50%;
   background: var(--term-faint);
+  fill: none;
+  stroke: transparent;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  transition: background-color 0.15s, stroke 0.15s;
+}
+/* Grey until the controls are pointed at, then traffic-light colors with glyphs */
+.lights:hover .close svg,
+.close:focus-visible svg { background: #ff5f57; }
+.lights:hover .minimize svg,
+.minimize:focus-visible svg { background: #febc2e; }
+.lights:hover .maximize svg,
+.maximize:focus-visible svg { background: #28c840; }
+.lights:hover svg,
+.light:focus-visible svg {
+  stroke: rgba(0, 0, 0, 0.55);
+}
+.light:focus-visible {
+  outline: none;
+}
+.light:focus-visible svg {
+  box-shadow: 0 0 0 2px var(--term-accent);
+}
+/* Touch screens have no hover, so the colors show all the time */
+@media (hover: none) {
+  .close svg { background: #ff5f57; }
+  .minimize svg { background: #febc2e; }
+  .maximize svg { background: #28c840; }
 }
 .title {
   flex: 1;
@@ -494,6 +596,9 @@ defineExpose({ session })
 .inline-command:hover,
 .inline-command:focus-visible {
   text-decoration: underline;
+}
+.media-link {
+  margin-left: 20px !important;
 }
 .spinner {
   color: var(--term-amber);
@@ -725,8 +830,13 @@ defineExpose({ session })
     border: 0;
     border-radius: 0;
   }
-  .lights {
+  /* The window already fills a phone, so maximize has nothing to do */
+  .maximize {
     display: none;
+  }
+  .light {
+    width: 32px;
+    height: 32px;
   }
   .title {
     margin-right: 0;

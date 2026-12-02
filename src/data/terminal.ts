@@ -59,6 +59,23 @@ export const BANNER_LINES: string[] = [
   ' ╚═════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝╚══════╝',
 ]
 
+/** "HACKETT" in the same block letters */
+export const SURNAME_LINES: string[] = [
+  '██╗  ██╗ █████╗  ██████╗██╗  ██╗███████╗████████╗████████╗',
+  '██║  ██║██╔══██╗██╔════╝██║ ██╔╝██╔════╝╚══██╔══╝╚══██╔══╝',
+  '███████║███████║██║     █████╔╝ █████╗     ██║      ██║   ',
+  '██╔══██║██╔══██║██║     ██╔═██╗ ██╔══╝     ██║      ██║   ',
+  '██║  ██║██║  ██║╚██████╗██║  ██╗███████╗   ██║      ██║   ',
+  '╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚══════╝   ╚═╝      ╚═╝   ',
+]
+
+/** "CHRIS" centred over "HACKETT", for the desktop wallpaper */
+export const FULL_NAME_LINES: string[] = (() => {
+  const width = Math.max(...SURNAME_LINES.map(l => Array.from(l).length))
+  const pad = ' '.repeat(Math.floor((width - Array.from(BANNER_LINES[0]).length) / 2))
+  return [...BANNER_LINES.map(l => pad + l), '', ...SURNAME_LINES]
+})()
+
 /** Milliseconds for every step of the terminal's motion; see the motion spec */
 export const TIMING = {
   bootDelay: 600,
@@ -134,7 +151,7 @@ export function toolCallFor(intent: ToolIntent, input: string): ToolCall {
     case 'skills':
       return { tool: 'Read', arg: 'package.json', result: `Loaded ${skills.length} groups` }
     case 'contact':
-      return { tool: 'Write', arg: 'say-hello.txt', result: `Wrote ${contactLines.length} lines` }
+      return { tool: 'Bash', arg: `ffprobe ${VIDEO_META.file}`, result: `Read ${contactLines.length + 2} metadata tags` }
     case 'fallback': {
       const query = input.length > 32 ? `${input.slice(0, 31)}…` : input
       return { tool: 'Grep', arg: `"${query}", résumé/`, result: 'No matches in résumé/' }
@@ -157,6 +174,15 @@ export interface ContactLine {
   value: string
   href: string
   external: boolean
+}
+
+/** say-hello.mp4, as /contact's ffprobe reports it; the contact details live in its tags */
+export const VIDEO_META = {
+  file: 'say-hello.mp4',
+  title: 'say hello',
+  bitrate: '1337 kb/s',
+  video: 'h264 (High), yuv420p, 1920x1080, 30 fps',
+  audio: 'none (Chris did not record a voiceover)',
 }
 
 export const contactLines: ContactLine[] = [

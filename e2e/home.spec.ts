@@ -96,4 +96,48 @@ test.describe('Portfolio home page', () => {
 
     await expect(conversation(page).getByText('One more thing', { exact: false })).toBeVisible({ timeout: 10000 })
   })
+
+  test('closing the terminal reveals a desktop whose files open and relaunch it', async ({ page }) => {
+    await page.goto('/')
+    await waitForReady(page)
+
+    await page.getByRole('button', { name: 'Close terminal' }).click()
+    await expect(conversation(page)).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Open package-skills.json' }).click()
+    const viewer = page.getByRole('dialog')
+    await expect(viewer).toContainText('~/package-skills.json')
+    await page.keyboard.press('Escape')
+    await expect(viewer).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Open projects.docx' }).click()
+    await page.getByRole('button', { name: /open in terminal/ }).click()
+    await expect(conversation(page)).toContainText('Glob(projects/*)', { timeout: 10000 })
+  })
+
+  test('editing a desktop file summons Crispy, who reverts it', async ({ page }) => {
+    await page.goto('/')
+    await waitForReady(page)
+    await page.getByRole('button', { name: 'Close terminal' }).click()
+    await page.getByRole('button', { name: 'Open package-skills.json' }).click()
+
+    const viewer = page.getByRole('dialog')
+    const original = await viewer.locator('.content').textContent()
+    await viewer.locator('.content').click()
+    await page.keyboard.type('mine now')
+
+    await expect(page.getByRole('status', { name: 'Crispy, the file assistant' })).toContainText('read-only', { timeout: 5000 })
+    expect(await viewer.locator('.content').textContent()).toBe(original)
+    expect(await page.evaluate(() => localStorage.getItem('crispy.strikes'))).toBe('1')
+  })
+
+  test('minimizing keeps the session and the dock restores it', async ({ page }) => {
+    await page.goto('/')
+    await waitForReady(page)
+
+    await page.getByRole('button', { name: 'Minimize terminal' }).click()
+    await expect(conversation(page)).toBeHidden()
+    await page.getByRole('button', { name: 'Restore terminal' }).click()
+    await expect(conversation(page)).toContainText("Hello, I'm Chris")
+  })
 })

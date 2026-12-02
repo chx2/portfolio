@@ -78,6 +78,39 @@
   }
 }
 
+/* ── Scrollbars ─────────────────────────────────────────── */
+/* Thin, token-colored thumbs on a clear track. Both properties inherit, so
+   setting them on the root themes every scroller; html.dark swaps the tokens. */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: var(--term-faint) transparent;
+}
+/* Browsers without scrollbar-color (older Safari) fall back to these */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-color: var(--term-faint);
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--term-muted);
+}
+
+/* ── Crispy's ball and chain ────────────────────────────── */
+/* The real cursor hides while a dragged-behind one is drawn on a canvas */
+html.crispy-chained,
+html.crispy-chained * {
+  cursor: none !important;
+}
+
 /* ── Theme switch ───────────────────────────────────────── */
 /* The whole page cross-fades as one snapshot, so per-element color
    transitions must not run underneath it at their own speeds. */

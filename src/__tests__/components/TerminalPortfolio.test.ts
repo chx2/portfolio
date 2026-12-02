@@ -118,4 +118,56 @@ describe('TerminalPortfolio', () => {
     expect(wrapper.get('a[aria-label="View plain HTML version"]').attributes('href')).toBe('/?plain')
     wrapper.unmount()
   })
+
+  it('emits close, minimize and maximize from the window controls', async () => {
+    const wrapper = mountTerminal({ autoBoot: false })
+    await wrapper.get('button[aria-label="Close terminal"]').trigger('click')
+    await wrapper.get('button[aria-label="Minimize terminal"]').trigger('click')
+    await wrapper.get('button[aria-label="Maximize terminal"]').trigger('click')
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(wrapper.emitted('minimize')).toHaveLength(1)
+    expect(wrapper.emitted('maximize')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('maximizes on a title bar double-click and shows the pressed state', async () => {
+    const wrapper = mountTerminal({ autoBoot: false, maximized: true })
+    expect(wrapper.get('.terminal-page').classes()).toContain('maximized')
+    expect(wrapper.get('button.maximize').attributes('aria-pressed')).toBe('true')
+    await wrapper.get('header.titlebar').trigger('dblclick')
+    expect(wrapper.emitted('maximize')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('runs an initial command straight after a skipped boot', async () => {
+    const wrapper = mountTerminal({ initialCommand: '/skills' })
+    await advance(10000)
+    const log = wrapper.get('[role="log"]').text()
+    expect(log).toContain('npx chrish.me')
+    expect(log).toContain('/skills')
+    expect(log).not.toContain('Who is chris hackett?')
+    expect(log).toContain(skills[0].items[0])
+    wrapper.unmount()
+  })
+
+  it('ignores the / shortcut while inactive', async () => {
+    const wrapper = mountTerminal({ autoBoot: false, active: false })
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '/' }))
+    await flushPromises()
+    expect((wrapper.get('input#terminal-input').element as HTMLInputElement).value).toBe('')
+    wrapper.unmount()
+  })
+
+  it('answers /contact with the metadata of say-hello.mp4', async () => {
+    const wrapper = mountTerminal({ autoBoot: false })
+    await wrapper.get('input#terminal-input').setValue('/contact')
+    await wrapper.get('form').trigger('submit')
+    await advance(10000)
+    const log = wrapper.get('[role="log"]').text()
+    expect(log).toContain('Bash(ffprobe say-hello.mp4)')
+    expect(log).toContain("from 'say-hello.mp4'")
+    expect(log).toContain('Duration:')
+    expect(log).not.toContain('say-hello.txt')
+    wrapper.unmount()
+  })
 })

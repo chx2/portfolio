@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import TerminalPortfolio from '@/components/TerminalPortfolio.vue'
+import PortfolioDesktop from '@/components/PortfolioDesktop.vue'
 </script>
 
 <template>
-  <TerminalPortfolio />
+  <PortfolioDesktop />
 </template>
