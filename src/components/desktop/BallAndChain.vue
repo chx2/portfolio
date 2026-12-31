@@ -8,7 +8,7 @@ const props = defineProps<{
   strike: number
   /** Where the pointer was when the ball arrived */
   start: Vec
-  /** A touch screen: the chain hangs from a fingertip and shaking the phone strains it */
+  /** A touch screen: the chain hangs from a fingertip and shaking the tablet strains it */
   touch?: boolean
 }>()
 const emit = defineEmits<{ broken: [] }>()
@@ -38,7 +38,7 @@ function onTouch(e: TouchEvent) {
   if (t) pointer = { x: t.clientX, y: t.clientY }
 }
 
-// --- Shaking the phone ---
+// --- Shaking the tablet ---
 
 type MotionPermission = { requestPermission?: () => Promise<'granted' | 'denied'> }
 /** Strain from shaking since the last frame */

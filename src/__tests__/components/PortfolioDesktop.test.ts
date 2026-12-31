@@ -175,14 +175,24 @@ describe('PortfolioDesktop', () => {
     for (const project of allProjects) expect(text).toContain(project.title)
     expect(text).not.toMatch(/skills/i)
     expect(text).not.toContain(skills[0].items.join(', '))
-    // There is no terminal command that prints a resume
-    expect(wrapper.find('[role="dialog"] button.run-in').exists()).toBe(false)
+    expect(wrapper.get('[role="dialog"] button.run-in').text()).toContain('/resume')
     // Projects show their full URLs, not "live" / "source" labels
     for (const project of allProjects) {
       if (project.liveUrl) expect(text).toContain(project.liveUrl)
       if (project.repoUrl) expect(text).toContain(project.repoUrl)
     }
     expect(text).not.toContain('100%')
+    wrapper.unmount()
+  })
+
+  it('links /resume to resume.pdf on the desktop', async () => {
+    const wrapper = mountDesktop()
+    await advance(30000)
+    await wrapper.get('#terminal-input').setValue('/resume')
+    await wrapper.get('form').trigger('submit')
+    await advance(10000)
+    await wrapper.get('.media-link button').trigger('click')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('~/resume.pdf')
     wrapper.unmount()
   })
 

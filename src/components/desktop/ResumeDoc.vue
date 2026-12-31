@@ -1,23 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
 import { resume } from '@/data/resume'
-import { downloadResume } from '@/utils/resumePdf'
+import { useResumeDownload } from '@/composables/useResumeDownload'
 
-const preparing = ref(false)
-const failed = ref(false)
-
-async function download() {
-  if (preparing.value) return
-  preparing.value = true
-  failed.value = false
-  try {
-    await downloadResume()
-  } catch {
-    failed.value = true
-  } finally {
-    preparing.value = false
-  }
-}
+const { preparing, failed, download } = useResumeDownload()
 </script>
 
 <template>
@@ -215,24 +200,5 @@ li::marker {
 .tech {
   font-size: 13.5px;
   color: #5b6472;
-}
-
-@media (max-width: 639px) {
-  .pdf {
-    margin: -16px;
-    padding: 0 8px 16px;
-  }
-  .toolbar {
-    top: -16px;
-    margin: 0 -8px 12px;
-  }
-  .page {
-    padding: 24px 20px;
-    font-size: 14px;
-  }
-  .download {
-    min-height: 40px;
-    padding: 0 14px;
-  }
 }
 </style>

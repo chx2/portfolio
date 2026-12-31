@@ -20,7 +20,7 @@ export interface DesktopFile {
 
 export const DESKTOP_FILES: DesktopFile[] = [
   { name: 'README.md', kind: 'markdown', view: 'about', command: 'about', editable: true },
-  { name: 'resume.pdf', kind: 'pdf', view: 'resume' },
+  { name: 'resume.pdf', kind: 'pdf', view: 'resume', command: 'resume' },
   { name: 'projects.docx', kind: 'docx', view: 'projects', command: 'projects' },
   { name: 'career.log', kind: 'log', view: 'experience', command: 'experience', editable: true },
   { name: 'package-skills.json', kind: 'json', view: 'skills', command: 'skills', editable: true },
@@ -34,9 +34,6 @@ export const DESKTOP_CAPTION = {
   closed: 'Session closed. Open a file, or relaunch the terminal from the dock.',
   minimized: 'Terminal minimized. Open a file, or bring it back from the dock.',
 } as const
-
-/** On a phone the desktop is a home screen; this sits under its widget */
-export const PHONE_HINT = 'Tip: hold an app to rearrange.'
 
 /** Seconds each contact method stays on screen in say-hello.mp4 */
 export const REEL_SCENE_SECONDS = 3.5

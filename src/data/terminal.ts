@@ -6,7 +6,7 @@ import { skills } from './skills.ts'
 import { contact } from './contact.ts'
 import { PROCESSING_PHRASES } from './chatIntro.ts'
 
-export type CommandName = 'about' | 'experience' | 'projects' | 'skills' | 'contact' | 'help' | 'clear'
+export type CommandName = 'about' | 'experience' | 'projects' | 'skills' | 'contact' | 'resume' | 'help' | 'clear'
 /** What a line of input resolves to; `fallback` covers anything unrecognised */
 export type Intent = CommandName | 'fallback'
 /** Intents that run a tool call and print an output block */
@@ -23,12 +23,13 @@ export const COMMANDS: CommandInfo[] = [
   { name: 'projects', description: "Things he's built" },
   { name: 'skills', description: 'The stack' },
   { name: 'contact', description: 'Say hello' },
+  { name: 'resume', description: 'Get the PDF' },
   { name: 'help', description: 'Show all commands' },
   { name: 'clear', description: 'Clear the screen' },
 ]
 
 /** Shown as tappable keys under the prompt, for visitors who don't type commands */
-export const QUICK_COMMANDS: CommandName[] = ['projects', 'experience', 'skills', 'contact']
+export const QUICK_COMMANDS: CommandName[] = ['projects', 'experience', 'skills', 'contact', 'resume']
 
 export const BOOT_COMMAND = 'npx chrish.me'
 
@@ -103,6 +104,7 @@ export const TIMING = {
     projects: 140,
     skills: 110,
     contact: 220,
+    resume: 140,
     help: 45,
   },
 } as const
@@ -124,10 +126,11 @@ export function resolveIntent(raw: string): Intent {
 
   if (/\b(clear|cls)\b/.test(text) && text.split(/\s+/).length === 1) return 'clear'
   if (/\b(help|commands?)\b/.test(text)) return 'help'
+  if (/\b(resume|cv|pdf)\b|résumé/.test(text)) return 'resume'
   if (/\b(projects?|built|build|made|portfolio|trivia|side)\b/.test(text)) return 'projects'
   if (/\b(skills?|stack|tech|languages?|frameworks?|tools?)\b/.test(text)) return 'skills'
   if (/\b(contact|email|reach|hire|linkedin|github|touch|talk)\b/.test(text)) return 'contact'
-  if (/\b(experience|jobs?|work|career|roles?|employ\w*|history|resume)\b/.test(text)) return 'experience'
+  if (/\b(experience|jobs?|work|career|roles?|employ\w*|history)\b/.test(text)) return 'experience'
   if (/\b(who|about|yourself|intro|hello|hi|hey)\b/.test(text)) return 'about'
   return 'fallback'
 }
@@ -152,6 +155,8 @@ export function toolCallFor(intent: ToolIntent, input: string): ToolCall {
       return { tool: 'Read', arg: 'package.json', result: `Loaded ${skills.length} groups` }
     case 'contact':
       return { tool: 'Bash', arg: `ffprobe ${VIDEO_META.file}`, result: `Read ${contactLines.length + 2} metadata tags` }
+    case 'resume':
+      return { tool: 'Bash', arg: 'pdfinfo resume.pdf', result: `Read ${resumeLines.length} fields` }
     case 'fallback': {
       const query = input.length > 32 ? `${input.slice(0, 31)}…` : input
       return { tool: 'Grep', arg: `"${query}", résumé/`, result: 'No matches in résumé/' }
@@ -191,6 +196,14 @@ export const contactLines: ContactLine[] = [
   { label: 'linkedin', value: contact.linkedin.display, href: contact.linkedin.url, external: true },
 ]
 
+/** resume.pdf, as /resume's pdfinfo reports it */
+export const resumeLines: { label: string; value: string }[] = [
+  { label: 'title', value: 'Chris Hackett — Résumé' },
+  { label: 'subject', value: 'Full-Stack Software Engineer' },
+  { label: 'contents', value: `${experience.length} roles, ${allProjects.length} projects` },
+  { label: 'size', value: '612 x 792 pts (letter)' },
+]
+
 /** Number of lines each output block reveals one at a time */
 export const REVEAL_LENGTH: Record<RevealKind, number> = {
   experience: experience.length,
@@ -198,5 +211,6 @@ export const REVEAL_LENGTH: Record<RevealKind, number> = {
   // one line per group plus the opening and closing braces
   skills: skills.length + 2,
   contact: contactLines.length,
+  resume: resumeLines.length,
   help: COMMANDS.length,
 }

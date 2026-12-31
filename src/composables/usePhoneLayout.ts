@@ -1,7 +1,15 @@
 import { onScopeDispose, ref, type Ref } from 'vue'
 
-/** Same breakpoint as the components' phone media queries */
-export const PHONE_QUERY = '(max-width: 639px)'
+/**
+ * A narrow viewport, or a phone on its side (wider than that, but still a small
+ * touch screen). Device sizes, unlike viewport ones, don't change when the
+ * on-screen keyboard opens. iOS reports them as if always upright, hence both.
+ */
+export const PHONE_QUERY = [
+  '(max-width: 639px)',
+  '(pointer: coarse) and (max-device-width: 500px)',
+  '(pointer: coarse) and (max-device-height: 500px)',
+].join(', ')
 
 /** Tracks a media query, live; false where matchMedia doesn't exist */
 export function useMediaQuery(query: string): Ref<boolean> {
@@ -13,22 +21,9 @@ export function useMediaQuery(query: string): Ref<boolean> {
   return matches
 }
 
-/** True while the screen is phone-sized: the desktop turns into a home screen */
+/** True while the screen is phone-sized: the terminal fills it and there is no desktop */
 export function usePhoneLayout(): Ref<boolean> {
   return useMediaQuery(PHONE_QUERY)
-}
-
-/** An app being swiped home shrinks and rises with the finger */
-export function liftStyle(px: number): Record<string, string> | undefined {
-  if (px <= 0) return undefined
-  const scale = 1 - Math.min(px, 300) / 1000
-  return {
-    transform: `translateY(${-Math.round(px * 0.6)}px) scale(${scale.toFixed(3)})`,
-    transformOrigin: '50% 100%',
-    borderRadius: '24px',
-    overflow: 'hidden',
-    transition: 'none',
-  }
 }
 
 /**

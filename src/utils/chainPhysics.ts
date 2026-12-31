@@ -99,7 +99,7 @@ export function createChain(at: Vec, config: ChainConfig): ChainState {
 
 /**
  * Advances the simulation by `dt` seconds towards the real pointer position.
- * `shake` is extra strain from elsewhere (a phone being shaken), in the same
+ * `shake` is extra strain from elsewhere (a tablet being shaken), in the same
  * px-of-travel units as pointer movement.
  */
 export function stepChain(state: ChainState, pointer: Vec, dt: number, config: ChainConfig, bounds: Bounds, shake = 0): void {

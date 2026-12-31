@@ -34,8 +34,8 @@ export const REFUSAL_LINES: string[] = [
 ]
 
 export const CHAIN_HINT = 'Shake it hard enough and it might snap off. Eventually.'
-/** On a phone the ball hangs from your last tap; shaking the phone itself snaps it */
-export const TOUCH_CHAIN_HINT = 'Shake your phone like you mean it and it might snap off. Swiping helps. A little.'
+/** On a tablet the ball hangs from your last tap; shaking the tablet itself snaps it */
+export const TOUCH_CHAIN_HINT = 'Shake your tablet like you mean it and it might snap off. Swiping helps. A little.'
 /** For visitors with reduced motion, or no pointer at all, who get no ball */
 export const NO_CHAIN_HINT = "You're lucky I can't reach your cursor from here."
 

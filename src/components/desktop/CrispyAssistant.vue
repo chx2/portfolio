@@ -282,20 +282,4 @@ defineExpose({ hop })
 @keyframes crispy-shake { 25% { transform: translateX(-2px) rotate(-3deg); } 75% { transform: translateX(2px) rotate(3deg); } }
 @keyframes crispy-rattle { 0%, 100% { transform: none; } 20% { transform: translate(-1px, 1px) rotate(-0.6deg); } 40% { transform: translate(2px, -1px) rotate(0.8deg); } 60% { transform: translate(-2px, 0) rotate(-0.4deg); } 80% { transform: translate(1px, 1px) rotate(0.5deg); } }
 @keyframes crispy-steam { from { opacity: 0.9; transform: translateY(6px); } to { opacity: 0; transform: translateY(-10px) scale(1.6); } }
-
-@media (max-width: 639px) {
-  .crispy {
-    right: 8px;
-    left: 8px;
-    bottom: 92px;
-    max-width: none;
-  }
-  .bubble {
-    flex: 1;
-  }
-  .character {
-    width: calc(72px * var(--crispy-scale));
-    height: calc(72px * var(--crispy-scale));
-  }
-}
 </style>

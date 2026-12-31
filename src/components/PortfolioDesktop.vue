@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import TerminalPortfolio from '@/components/TerminalPortfolio.vue'
 import FileIcon from '@/components/desktop/FileIcon.vue'
 import FileWindow from '@/components/desktop/FileWindow.vue'
@@ -7,12 +7,10 @@ import CrispyAssistant from '@/components/desktop/CrispyAssistant.vue'
 import BallAndChain from '@/components/desktop/BallAndChain.vue'
 import BannerArt from '@/components/terminal/BannerArt.vue'
 import ThemeToggle from '@/components/ui/ThemeToggle.vue'
-import PhoneHome from '@/components/phone/PhoneHome.vue'
 import { DESKTOP_CAPTION, DESKTOP_FILES, type DesktopFile } from '@/data/desktop'
 import { FULL_NAME_LINES } from '@/data/terminal'
 import { useCrispy } from '@/composables/useCrispy'
 import { useIconDrag } from '@/composables/useIconDrag'
-import { useAppHistory } from '@/composables/useAppHistory'
 import { usePhoneLayout } from '@/composables/usePhoneLayout'
 import type { Vec } from '@/utils/chainPhysics'
 
@@ -36,17 +34,13 @@ const terminalOpen = computed(() => windowState.value === 'open')
 
 const openFile = ref<DesktopFile | null>(null)
 const dockTerminal = ref<HTMLButtonElement | null>(null)
-const phoneHome = ref<InstanceType<typeof PhoneHome> | null>(null)
 let returnFocus: HTMLElement | null = null
 
-/** On a phone the desktop is a home screen, and files and the terminal open as full-screen apps */
+/** Phones get no desktop: just the terminal, filling the screen, with no way to close it */
 const phone = usePhoneLayout()
 
 function focusDock() {
-  void nextTick(() => {
-    if (phone.value) phoneHome.value?.focusTerminal()
-    else dockTerminal.value?.focus({ preventScroll: true })
-  })
+  void nextTick(() => dockTerminal.value?.focus({ preventScroll: true }))
 }
 
 function closeTerminal() {
@@ -79,6 +73,11 @@ function openTerminal(command?: string) {
   windowState.value = 'open'
 }
 
+// Shrinking to phone size with the terminal away would leave nothing on screen
+watch(phone, isPhone => {
+  if (isPhone) openTerminal()
+})
+
 // --- Arranging icons ---
 
 const iconDrag = useIconDrag()
@@ -95,11 +94,7 @@ function openFromTerminal(name: string) {
 
 function showFile(file: DesktopFile, e: MouseEvent) {
   if (iconDrag.consumeDragClick()) return
-  openApp(file, e.currentTarget as HTMLElement)
-}
-
-function openApp(file: DesktopFile, from: HTMLElement) {
-  returnFocus = from
+  returnFocus = e.currentTarget as HTMLElement
   openFile.value = file
 }
 
@@ -113,15 +108,6 @@ function closeFile() {
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && !terminalOpen.value && openFile.value) closeFile()
 }
-
-// The phone's back gesture leaves whichever app is open for the home screen
-useAppHistory(
-  computed(() => phone.value && (terminalOpen.value || !!openFile.value)),
-  () => {
-    if (openFile.value) closeFile()
-    else if (terminalOpen.value) minimizeTerminal()
-  },
-)
 
 // --- Crispy, who guards the files ---
 
@@ -166,20 +152,9 @@ defineExpose({ windowState, maximized, crispy, phone })
 <template>
   <div class="desktop terminal">
     <Transition name="desk">
-      <div v-show="!terminalOpen" class="desk" :class="{ phone }" :inert="terminalOpen">
+      <div v-if="!phone" v-show="!terminalOpen" class="desk" :inert="terminalOpen">
         <h1 class="sr-only">Chris Hackett — Portfolio</h1>
 
-        <PhoneHome
-          v-if="phone"
-          ref="phoneHome"
-          :terminal-state="windowState"
-          :open-name="openFile?.name"
-          :inert="!!openFile"
-          @open="openApp"
-          @open-terminal="openTerminal()"
-        />
-
-        <template v-else>
         <header class="menubar">
           <span class="t-strong brand"><span class="t-accent" aria-hidden="true">◆</span> chrish.me</span>
           <span class="menubar-right">
@@ -214,9 +189,8 @@ defineExpose({ windowState, maximized, crispy, phone })
             </li>
           </ul>
         </nav>
-        </template>
 
-        <Transition :name="phone ? 'app' : 'viewer'">
+        <Transition name="viewer">
           <div v-if="openFile" class="viewer-layer">
             <FileWindow
               :key="openFile.name"
@@ -234,7 +208,7 @@ defineExpose({ windowState, maximized, crispy, phone })
           </div>
         </Transition>
 
-        <nav v-if="!phone" class="dock" aria-label="Dock">
+        <nav class="dock" aria-label="Dock">
           <button
             ref="dockTerminal"
             type="button"
@@ -256,7 +230,7 @@ defineExpose({ windowState, maximized, crispy, phone })
 
     <Transition name="crispy">
       <CrispyAssistant
-        v-if="crispyVisible"
+        v-if="crispyVisible && !phone"
         :anger="anger"
         :message="crispyMessage"
         :hint="crispyHint"
@@ -264,7 +238,7 @@ defineExpose({ windowState, maximized, crispy, phone })
         @dismiss="crispy.dismiss()"
       />
     </Transition>
-    <BallAndChain v-if="chainLevel" :key="chainId" :strike="chainLevel" :start="{ ...pointer }" :touch="touch" @broken="crispy.chainBroken()" />
+    <BallAndChain v-if="chainLevel && !phone" :key="chainId" :strike="chainLevel" :start="{ ...pointer }" :touch="touch" @broken="crispy.chainBroken()" />
 
     <Transition :name="`win-${motion}`">
       <TerminalPortfolio
@@ -557,58 +531,5 @@ defineExpose({ windowState, maximized, crispy, phone })
 .crispy-leave-to {
   opacity: 0;
   transform: translateY(12px);
-}
-
-/* --- Phone: files open as full-screen apps over the home screen --- */
-.desk.phone .viewer-layer {
-  inset: 0;
-  z-index: 2;
-  align-items: stretch;
-}
-.app-enter-active,
-.app-leave-active {
-  transition: opacity 0.25s ease, transform 0.3s var(--ease-out);
-}
-.app-enter-from,
-.app-leave-to {
-  opacity: 0;
-  transform: scale(0.88);
-}
-
-/* --- Phone --- */
-@media (max-width: 639px) {
-  .desktop {
-    font-size: 13px;
-  }
-  .icons-nav {
-    flex: none;
-    width: auto;
-    padding-bottom: 16px;
-  }
-  .icons {
-    grid-auto-flow: row;
-    grid-template-rows: none;
-    grid-template-columns: repeat(3, 104px);
-    height: auto;
-    width: 100%;
-    justify-content: center;
-  }
-  .icon {
-    width: 104px;
-  }
-  .wallpaper {
-    justify-content: flex-end;
-    padding-bottom: 24px;
-  }
-  .wallpaper-art {
-    width: 80vw;
-  }
-  .viewer-layer {
-    inset: 40px 8px 96px;
-  }
-  .dock-item {
-    width: 52px;
-    height: 52px;
-  }
 }
 </style>
