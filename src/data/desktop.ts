@@ -20,7 +20,7 @@ export interface DesktopFile {
 
 export const DESKTOP_FILES: DesktopFile[] = [
   { name: 'README.md', kind: 'markdown', view: 'about', command: 'about', editable: true },
-  { name: 'resume.pdf', kind: 'pdf', view: 'resume' },
+  { name: 'resume.pdf', kind: 'pdf', view: 'resume', command: 'resume' },
   { name: 'projects.docx', kind: 'docx', view: 'projects', command: 'projects' },
   { name: 'career.log', kind: 'log', view: 'experience', command: 'experience', editable: true },
   { name: 'package-skills.json', kind: 'json', view: 'skills', command: 'skills', editable: true },

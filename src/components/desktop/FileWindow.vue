@@ -285,17 +285,4 @@ onUnmounted(() => clearTimeout(tamperTimer))
   border-color: var(--term-accent);
   background: var(--term-accent-bg);
 }
-
-@media (max-width: 639px) {
-  .viewer {
-    font-size: 13px;
-    border-radius: 10px;
-  }
-  .viewer-body {
-    padding: 16px;
-  }
-  .run-in {
-    min-height: 44px;
-  }
-}
 </style>

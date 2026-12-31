@@ -61,6 +61,16 @@ const ITERATIONS = 10
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
+/**
+ * How much chain strain one devicemotion reading adds: acceleration beyond a
+ * gentle wobble, in m/s², scaled to px-of-travel. Hard shaking reads 15-30.
+ */
+export function shakeStrain(acceleration: number): number {
+  const SHAKE_FLOOR = 4
+  const PX_PER_UNIT = 5
+  return Math.max(0, acceleration - SHAKE_FLOOR) * PX_PER_UNIT
+}
+
 /** Heavier, longer and harder to break with every strike */
 export function chainConfig(strike: number): ChainConfig {
   const level = clamp(Math.round(strike), 1, 5)
@@ -87,8 +97,12 @@ export function createChain(at: Vec, config: ChainConfig): ChainState {
   return { cursor: { ...at }, pointer: { ...at }, rope, elapsed: 0, shaken: 0, strain: 0, broken: false, sinceBroken: 0 }
 }
 
-/** Advances the simulation by `dt` seconds towards the real pointer position */
-export function stepChain(state: ChainState, pointer: Vec, dt: number, config: ChainConfig, bounds: Bounds): void {
+/**
+ * Advances the simulation by `dt` seconds towards the real pointer position.
+ * `shake` is extra strain from elsewhere (a tablet being shaken), in the same
+ * px-of-travel units as pointer movement.
+ */
+export function stepChain(state: ChainState, pointer: Vec, dt: number, config: ChainConfig, bounds: Bounds, shake = 0): void {
   const frames = clamp(dt * 60, 0, 3)
   const rope = state.rope
   const ball = rope[rope.length - 1]
@@ -100,7 +114,7 @@ export function stepChain(state: ChainState, pointer: Vec, dt: number, config: C
     // Shaking only counts once they've been chained for a while
     state.elapsed += dt
     const moved = Math.hypot(pointer.x - state.pointer.x, pointer.y - state.pointer.y)
-    if (state.elapsed >= config.minSeconds) state.shaken += moved
+    if (state.elapsed >= config.minSeconds) state.shaken += moved + Math.max(0, shake)
     state.strain = clamp(state.shaken / config.breakDistance, 0, 1)
     if (state.strain >= 1 || state.elapsed >= config.maxSeconds) {
       state.broken = true

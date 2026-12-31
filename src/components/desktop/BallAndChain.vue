@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import { chainConfig, createChain, stepChain, type Vec } from '@/utils/chainPhysics'
+import { chainConfig, createChain, shakeStrain, stepChain, type Vec } from '@/utils/chainPhysics'
 import { ballLabel } from '@/data/crispy'
 
 const props = defineProps<{
@@ -8,6 +8,8 @@ const props = defineProps<{
   strike: number
   /** Where the pointer was when the ball arrived */
   start: Vec
+  /** A touch screen: the chain hangs from a fingertip and shaking the tablet strains it */
+  touch?: boolean
 }>()
 const emit = defineEmits<{ broken: [] }>()
 
@@ -30,6 +32,59 @@ function onPointerMove(e: PointerEvent) {
   pointer = { x: e.clientX, y: e.clientY }
 }
 
+/** Touches keep reporting while the page scrolls, after pointer events have given up */
+function onTouch(e: TouchEvent) {
+  const t = e.touches[0]
+  if (t) pointer = { x: t.clientX, y: t.clientY }
+}
+
+// --- Shaking the tablet ---
+
+type MotionPermission = { requestPermission?: () => Promise<'granted' | 'denied'> }
+/** Strain from shaking since the last frame */
+let shake = 0
+let listeningForMotion = false
+let askingForMotion = false
+
+function onMotion(e: DeviceMotionEvent) {
+  const a = e.acceleration
+  let magnitude = a && a.x != null ? Math.hypot(a.x, a.y ?? 0, a.z ?? 0) : null
+  if (magnitude == null) {
+    const g = e.accelerationIncludingGravity
+    if (!g || g.x == null) return
+    magnitude = Math.abs(Math.hypot(g.x, g.y ?? 0, g.z ?? 0) - 9.81)
+  }
+  shake += shakeStrain(magnitude)
+}
+
+function listenForMotion() {
+  if (listeningForMotion || typeof window.DeviceMotionEvent === 'undefined') return
+  listeningForMotion = true
+  window.addEventListener('devicemotion', onMotion)
+}
+
+/**
+ * Some browsers share motion only after asking. Chrome answers straight away;
+ * iOS only asks from inside a tap, so every tap while chained asks again until
+ * it's allowed (once denied, iOS answers without asking).
+ */
+function askForMotion() {
+  if (listeningForMotion || askingForMotion || released) return
+  const request = (window.DeviceMotionEvent as unknown as MotionPermission | undefined)?.requestPermission
+  if (typeof request !== 'function') {
+    listenForMotion()
+    return
+  }
+  askingForMotion = true
+  request
+    .call(window.DeviceMotionEvent)
+    .then(answer => {
+      if (answer === 'granted' && !released) listenForMotion()
+    })
+    .catch(() => {})
+    .finally(() => (askingForMotion = false))
+}
+
 /**
  * While chained, a click lands where the dragged-behind cursor is drawn, not
  * where the real pointer is, so the drag is a real handicap.
@@ -38,7 +93,10 @@ function intercept(e: Event) {
   if (!e.isTrusted || state.broken) return
   e.preventDefault()
   e.stopImmediatePropagation()
+  // The capture listener swallows the press before the trackers see it: a tap moves the pointer too
+  if (e.type === 'pointerdown') onPointerMove(e as PointerEvent)
   if (e.type !== 'click') return
+  if (props.touch) askForMotion()
   const { x, y } = state.cursor
   const target = document.elementFromPoint(x, y)
   if (!target) return
@@ -52,6 +110,9 @@ function release() {
   released = true
   document.documentElement.classList.remove(CHAINED_CLASS)
   window.removeEventListener('pointermove', onPointerMove)
+  window.removeEventListener('touchstart', onTouch)
+  window.removeEventListener('touchmove', onTouch)
+  window.removeEventListener('devicemotion', onMotion)
   for (const type of INTERCEPTED) window.removeEventListener(type, intercept, true)
 }
 
@@ -88,6 +149,23 @@ function drawCursor(c: CanvasRenderingContext2D, at: Vec) {
   c.lineJoin = 'round'
   c.fill()
   c.stroke()
+  c.restore()
+}
+
+/** No cursor on a touch screen: the chain hangs from a fingertip ring */
+function drawFingertip(c: CanvasRenderingContext2D, at: Vec) {
+  c.save()
+  c.beginPath()
+  c.arc(at.x, at.y, 14, 0, Math.PI * 2)
+  c.fillStyle = 'rgba(255, 255, 255, 0.25)'
+  c.fill()
+  c.lineWidth = 2
+  c.strokeStyle = 'rgba(0, 0, 0, 0.45)'
+  c.stroke()
+  c.beginPath()
+  c.arc(at.x, at.y, 4, 0, Math.PI * 2)
+  c.fillStyle = '#fff'
+  c.fill()
   c.restore()
 }
 
@@ -139,13 +217,14 @@ function draw() {
   c.fillText(ballLabel(props.strike), ball.x, ball.y + 1)
 
   c.globalAlpha = 1
-  if (!state.broken) drawCursor(c, state.cursor)
+  if (!state.broken) (props.touch ? drawFingertip : drawCursor)(c, state.cursor)
 }
 
 function loop(now: number) {
   const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60
   last = now
-  stepChain(state, pointer, dt, config, { width: window.innerWidth, height: window.innerHeight })
+  stepChain(state, pointer, dt, config, { width: window.innerWidth, height: window.innerHeight }, shake)
+  shake = 0
   if (state.broken) release()
   draw()
   if (state.broken && state.sinceBroken >= FALL_SECONDS) {
@@ -158,6 +237,11 @@ function loop(now: number) {
 onMounted(() => {
   document.documentElement.classList.add(CHAINED_CLASS)
   window.addEventListener('pointermove', onPointerMove, { passive: true })
+  if (props.touch) {
+    window.addEventListener('touchstart', onTouch, { passive: true })
+    window.addEventListener('touchmove', onTouch, { passive: true })
+    askForMotion()
+  }
   for (const type of INTERCEPTED) window.addEventListener(type, intercept, true)
   window.addEventListener('resize', resize)
   resize()

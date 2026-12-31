@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { effectScope } from 'vue'
 import { useCrispy, type CrispyOptions } from '@/composables/useCrispy'
-import { BROKEN_LINES, CRISPY_STORAGE_KEY, LOCK_AT, REFUSAL_LINES, RESET_LINE, SNARK_GAP_MS, SNIDE_LINES, STRIKE_LINES, rememberedLine } from '@/data/crispy'
+import { BROKEN_LINES, CHAIN_HINT, TOUCH_CHAIN_HINT, CRISPY_STORAGE_KEY, LOCK_AT, REFUSAL_LINES, RESET_LINE, SNARK_GAP_MS, SNIDE_LINES, STRIKE_LINES, rememberedLine } from '@/data/crispy'
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = { ...initial }
@@ -88,6 +88,17 @@ describe('useCrispy', () => {
     crispy.strike()
     expect(crispy.chainLevel.value).toBe(0)
     expect(crispy.visible.value).toBe(true)
+  })
+
+  it('tells tablet visitors to shake the tablet, not the mouse', () => {
+    const desk = setup({ storage: memoryStorage() })
+    desk.crispy.strike()
+    expect(desk.crispy.hint.value).toBe(CHAIN_HINT)
+
+    const tablet = setup({ storage: memoryStorage(), touch: true })
+    tablet.crispy.strike()
+    expect(tablet.crispy.hint.value).toBe(TOUCH_CHAIN_HINT)
+    expect(tablet.crispy.chainLevel.value).toBe(1)
   })
 
   it('gloats when the chain breaks, then wanders off', () => {

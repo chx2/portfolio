@@ -13,7 +13,9 @@ import ExperienceLog from '@/components/terminal/ExperienceLog.vue'
 import ProjectsTable from '@/components/terminal/ProjectsTable.vue'
 import SkillsJson from '@/components/terminal/SkillsJson.vue'
 import VideoMeta from '@/components/terminal/VideoMeta.vue'
+import ResumeInfo from '@/components/terminal/ResumeInfo.vue'
 import HelpList from '@/components/terminal/HelpList.vue'
+import { usePhoneLayout, useVisualViewport } from '@/composables/usePhoneLayout'
 
 const props = withDefaults(
   defineProps<{
@@ -45,6 +47,18 @@ const session = useTerminalSession({
 const { blocks, phase, draft, spinner, verb, elapsed } = session
 
 const NEXT_COMMANDS: CommandName[] = ['projects', 'experience', 'contact']
+
+// --- Phone: always full screen, with no window controls ---
+
+const phone = usePhoneLayout()
+/** While typing, the keyboard takes half the screen: the quick keys step aside */
+const typing = ref(false)
+const viewport = useVisualViewport()
+/** Fit the app to what the keyboard leaves visible (iOS doesn't resize the page) */
+const pageStyle = computed(() => {
+  if (!phone.value || viewport.height.value == null) return undefined
+  return { top: `${viewport.top.value}px`, height: `${viewport.height.value}px`, bottom: 'auto' }
+})
 
 // --- Scrolling ---
 
@@ -235,11 +249,14 @@ defineExpose({ session })
 </script>
 
 <template>
-  <div class="terminal terminal-page" :class="{ maximized }">
+  <div class="terminal terminal-page" :class="{ maximized, phone, typing }" :style="pageStyle">
     <h1 class="sr-only">Chris Hackett — Portfolio</h1>
 
     <div class="window">
-      <header class="titlebar" @dblclick="onTitlebarDblclick">
+      <header v-if="phone" class="titlebar app-bar">
+        <span class="app-title t-strong">Terminal <span class="t-muted">· zsh</span></span>
+      </header>
+      <header v-else class="titlebar" @dblclick="onTitlebarDblclick">
         <span class="lights" role="group" aria-label="Window controls">
           <button type="button" class="light close" aria-label="Close terminal" title="Close" @click="emit('close')">
             <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3.5 3.5l5 5m0-5l-5 5" /></svg>
@@ -314,9 +331,16 @@ defineExpose({ session })
             <SkillsJson v-else-if="block.kind === 'skills'" :shown="block.shown" />
             <template v-else-if="block.kind === 'contact'">
               <VideoMeta :shown="block.shown" />
-              <p v-if="block.shown >= REVEAL_LENGTH.contact" class="media-link t-muted t-fade-up">
+              <p v-if="!phone && block.shown >= REVEAL_LENGTH.contact" class="media-link t-muted t-fade-up">
                 <span aria-hidden="true">▶</span> play it on your desktop:
                 <button type="button" class="inline-command" @click="emit('openFile', 'say-hello.mp4')">say-hello.mp4</button>
+              </p>
+            </template>
+            <template v-else-if="block.kind === 'resume'">
+              <ResumeInfo :shown="block.shown" />
+              <p v-if="!phone && block.shown >= REVEAL_LENGTH.resume" class="media-link t-muted t-fade-up">
+                or open it on your desktop:
+                <button type="button" class="inline-command" @click="emit('openFile', 'resume.pdf')">resume.pdf</button>
               </p>
             </template>
             <HelpList v-else-if="block.kind === 'help'" :shown="block.shown" @run="runCommand" />
@@ -349,8 +373,17 @@ defineExpose({ session })
             :aria-activedescendant="activeOption"
             :placeholder="phase === 'booting' ? '' : hint"
             @keydown="onKeydown"
+            @focus="typing = true"
+            @blur="typing = false"
           >
-          <button type="submit" class="run" :class="{ stop: phase === 'running' }" :aria-label="phase === 'running' ? 'Stop' : 'Run'">
+          <!-- Pressing run keeps the prompt focused, so a phone's keyboard stays up and nothing shifts under the tap -->
+          <button
+            type="submit"
+            class="run"
+            :class="{ stop: phase === 'running' }"
+            :aria-label="phase === 'running' ? 'Stop' : 'Run'"
+            @mousedown.prevent
+          >
             <span aria-hidden="true">{{ phase === 'running' ? '■' : '⏎' }}</span>
           </button>
         </form>
@@ -819,67 +852,86 @@ defineExpose({ session })
   color: var(--term-accent);
 }
 
-/* --- Phone --- */
-@media (max-width: 639px) {
-  .terminal-page {
-    padding: 0;
-    gap: 0;
-    font-size: 13px;
+/* --- Phone: always full screen --- */
+.terminal-page.phone {
+  padding: 0;
+  gap: 0;
+  font-size: 13px;
+  transition: none;
+}
+.phone .window {
+  max-width: none;
+  box-sizing: border-box;
+  /* Clear of the notch when the phone is on its side */
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  border: 0;
+  border-radius: 0;
+}
+.app-bar {
+  height: calc(40px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 16px 0;
+}
+.app-title {
+  flex: 1;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.phone .log {
+  padding: 16px;
+}
+.phone .input-area {
+  padding: 12px 16px;
+}
+.phone .prompt-box input {
+  font-size: 16px; /* keeps iOS from zooming into the field */
+}
+.phone .menu li {
+  min-height: 46px;
+}
+/* Every quick key on screen at once: two, then three shorter ones */
+.phone .keys {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+}
+.phone .key {
+  grid-column: span 2;
+  min-height: 40px;
+  padding: 0 8px;
+}
+.phone .key:nth-of-type(-n + 2) {
+  grid-column: span 3;
+}
+.phone .keys-slot {
+  min-height: 0;
+}
+.phone .try,
+.phone .esc-hint,
+.phone .shortcuts,
+.phone .wide-only,
+.phone .page-footer {
+  display: none;
+}
+.phone .tap-hint {
+  display: inline;
+}
+.phone .statusbar {
+  padding: 4px 8px max(4px, env(safe-area-inset-bottom)) 16px;
+  justify-content: flex-end;
+}
+/* The keyboard is up: keep the log and the prompt, drop the keys and status bar */
+.phone.typing .keys-slot,
+.phone.typing .statusbar {
+  display: none;
+}
+/* On its side there's width to spare but little height: one row of keys */
+@media (orientation: landscape) {
+  .phone .keys {
+    grid-template-columns: repeat(5, 1fr);
   }
-  .window {
-    border: 0;
-    border-radius: 0;
-  }
-  /* The window already fills a phone, so maximize has nothing to do */
-  .maximize {
-    display: none;
-  }
-  .light {
-    width: 32px;
-    height: 32px;
-  }
-  .title {
-    margin-right: 0;
-    text-align: left;
-  }
-  .log {
-    padding: 16px;
-  }
-  .input-area {
-    padding: 12px 16px;
-  }
-  .prompt-box input {
-    font-size: 16px; /* keeps iOS from zooming into the field */
-  }
-  .menu li {
-    min-height: 46px;
-  }
-  .keys {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .try {
-    display: none;
-  }
-  .key {
-    flex: none;
-  }
-  .esc-hint,
-  .shortcuts,
-  .wide-only {
-    display: none;
-  }
-  .tap-hint {
-    display: inline;
-  }
-  .statusbar {
-    padding: 4px 8px 4px 16px;
-    padding-bottom: max(4px, env(safe-area-inset-bottom));
-    justify-content: flex-end;
-  }
-  .page-footer {
-    display: none;
+  .phone .key:nth-of-type(n) {
+    grid-column: auto;
   }
 }
 </style>

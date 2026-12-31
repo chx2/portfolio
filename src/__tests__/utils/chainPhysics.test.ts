@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { chainConfig, createChain, stepChain, type Vec } from '@/utils/chainPhysics'
+import { chainConfig, createChain, shakeStrain, stepChain, type Vec } from '@/utils/chainPhysics'
 
 const bounds = { width: 1280, height: 800 }
 const DT = 1 / 60
@@ -80,5 +80,37 @@ describe('stepChain', () => {
     const before = state.rope[0].y
     for (let i = 0; i < 30; i++) stepChain(state, { x: 400, y: 0 }, DT, config, bounds)
     expect(state.rope[0].y).toBeGreaterThan(before)
+  })
+})
+
+describe('shaking a phone', () => {
+  it('ignores a gentle wobble and counts hard shakes', () => {
+    expect(shakeStrain(0)).toBe(0)
+    expect(shakeStrain(3)).toBe(0)
+    expect(shakeStrain(20)).toBeGreaterThan(shakeStrain(10))
+  })
+
+  it('snaps the chain with a still finger when the phone is shaken hard enough', () => {
+    const config = chainConfig(1)
+    const finger = { x: 200, y: 300 }
+    const state = createChain(finger, config)
+    // Hard shaking: ~24 m/s² at 60 readings a second
+    const perFrame = shakeStrain(24)
+    let frames = 0
+    while (!state.broken && frames < 60 * 30) {
+      stepChain(state, finger, DT, config, bounds, perFrame)
+      frames++
+    }
+    expect(state.broken).toBe(true)
+    // Not before the grace period, and not after a long struggle either
+    expect(frames / 60).toBeGreaterThanOrEqual(config.minSeconds)
+    expect(frames / 60).toBeLessThan(config.minSeconds + 3)
+  })
+
+  it('does not count shaking during the grace period', () => {
+    const config = chainConfig(1)
+    const state = createChain({ x: 200, y: 300 }, config)
+    stepChain(state, { x: 200, y: 300 }, DT, config, bounds, 10000)
+    expect(state.shaken).toBe(0)
   })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import TerminalPortfolio from '@/components/TerminalPortfolio.vue'
 import FileIcon from '@/components/desktop/FileIcon.vue'
 import FileWindow from '@/components/desktop/FileWindow.vue'
@@ -11,6 +11,7 @@ import { DESKTOP_CAPTION, DESKTOP_FILES, type DesktopFile } from '@/data/desktop
 import { FULL_NAME_LINES } from '@/data/terminal'
 import { useCrispy } from '@/composables/useCrispy'
 import { useIconDrag } from '@/composables/useIconDrag'
+import { usePhoneLayout } from '@/composables/usePhoneLayout'
 import type { Vec } from '@/utils/chainPhysics'
 
 defineProps<{
@@ -34,6 +35,9 @@ const terminalOpen = computed(() => windowState.value === 'open')
 const openFile = ref<DesktopFile | null>(null)
 const dockTerminal = ref<HTMLButtonElement | null>(null)
 let returnFocus: HTMLElement | null = null
+
+/** Phones get no desktop: just the terminal, filling the screen, with no way to close it */
+const phone = usePhoneLayout()
 
 function focusDock() {
   void nextTick(() => dockTerminal.value?.focus({ preventScroll: true }))
@@ -69,6 +73,11 @@ function openTerminal(command?: string) {
   windowState.value = 'open'
 }
 
+// Shrinking to phone size with the terminal away would leave nothing on screen
+watch(phone, isPhone => {
+  if (isPhone) openTerminal()
+})
+
 // --- Arranging icons ---
 
 const iconDrag = useIconDrag()
@@ -103,8 +112,10 @@ function onKeydown(e: KeyboardEvent) {
 // --- Crispy, who guards the files ---
 
 const finePointer = window.matchMedia?.('(pointer: fine)').matches ?? false
+/** Touch screens get the ball too: it hangs from the last touch and is shaken off for real */
+const touch = !finePointer && (window.matchMedia?.('(pointer: coarse)').matches ?? false)
 const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-const crispy = useCrispy({ allowChain: finePointer && !reducedMotion })
+const crispy = useCrispy({ allowChain: (finePointer || touch) && !reducedMotion, touch })
 const { anger, locked: editLocked, visible: crispyVisible, message: crispyMessage, hint: crispyHint, chainLevel, chainId } = crispy
 
 /** Where the pointer is, so a new ball starts under it */
@@ -123,22 +134,25 @@ let clockTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('pointermove', trackPointer, { passive: true })
+  // A tap never moves: the ball should still land where the finger last was
+  window.addEventListener('pointerdown', trackPointer, { passive: true })
   clockTimer = setInterval(() => (clock.value = clockFormat.format(new Date())), 15000)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('pointermove', trackPointer)
+  window.removeEventListener('pointerdown', trackPointer)
   clearInterval(clockTimer)
 })
 
-defineExpose({ windowState, maximized, crispy })
+defineExpose({ windowState, maximized, crispy, phone })
 </script>
 
 <template>
   <div class="desktop terminal">
     <Transition name="desk">
-      <div v-show="!terminalOpen" class="desk" :inert="terminalOpen">
+      <div v-if="!phone" v-show="!terminalOpen" class="desk" :inert="terminalOpen">
         <h1 class="sr-only">Chris Hackett — Portfolio</h1>
 
         <header class="menubar">
@@ -216,7 +230,7 @@ defineExpose({ windowState, maximized, crispy })
 
     <Transition name="crispy">
       <CrispyAssistant
-        v-if="crispyVisible"
+        v-if="crispyVisible && !phone"
         :anger="anger"
         :message="crispyMessage"
         :hint="crispyHint"
@@ -224,7 +238,7 @@ defineExpose({ windowState, maximized, crispy })
         @dismiss="crispy.dismiss()"
       />
     </Transition>
-    <BallAndChain v-if="chainLevel" :key="chainId" :strike="chainLevel" :start="{ ...pointer }" @broken="crispy.chainBroken()" />
+    <BallAndChain v-if="chainLevel && !phone" :key="chainId" :strike="chainLevel" :start="{ ...pointer }" :touch="touch" @broken="crispy.chainBroken()" />
 
     <Transition :name="`win-${motion}`">
       <TerminalPortfolio
@@ -517,42 +531,5 @@ defineExpose({ windowState, maximized, crispy })
 .crispy-leave-to {
   opacity: 0;
   transform: translateY(12px);
-}
-
-/* --- Phone --- */
-@media (max-width: 639px) {
-  .desktop {
-    font-size: 13px;
-  }
-  .icons-nav {
-    flex: none;
-    width: auto;
-    padding-bottom: 16px;
-  }
-  .icons {
-    grid-auto-flow: row;
-    grid-template-rows: none;
-    grid-template-columns: repeat(3, 104px);
-    height: auto;
-    width: 100%;
-    justify-content: center;
-  }
-  .icon {
-    width: 104px;
-  }
-  .wallpaper {
-    justify-content: flex-end;
-    padding-bottom: 24px;
-  }
-  .wallpaper-art {
-    width: 80vw;
-  }
-  .viewer-layer {
-    inset: 40px 8px 96px;
-  }
-  .dock-item {
-    width: 52px;
-    height: 52px;
-  }
 }
 </style>
